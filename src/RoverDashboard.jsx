@@ -236,6 +236,20 @@ const getItemDate = (scoutId, stage, sec, item, dates) => {
   return "";
 };
 
+// Read both legacy (d:) and stable (ds:) date keys without changing stored data.
+const getScoutDateEntries = (scoutId, dates) =>
+  Object.entries(dates || {}).filter(([key, value]) =>
+    !!value && (key.startsWith(`d:${scoutId}|`) || key.startsWith(`ds:${scoutId}|`))
+  );
+
+const getScoutStageDateEntries = (scoutId, stage, dates) =>
+  Object.entries(dates || {}).filter(([key, value]) =>
+    !!value && (
+      key.startsWith(`d:${scoutId}|${stage.id}|`) ||
+      (!!stage.stableId && key.startsWith(`ds:${scoutId}|${stage.stableId}|`))
+    )
+  );
+
 // ─── ASISTENCIA: ESTADOS ──────────────────────────────────────────────────────
 const ATT_STATES = {
   presente: { label: "Presente", short: "P", color: "#27AE60" },
@@ -287,9 +301,8 @@ function exportXLSX(scouts, prog, dates, attendance, activeStagesList, priorityI
     let totD = 0, totT = 0;
     stages.forEach(st => { const s = scoutStageStats(sc, st, prog); totD += s.d; totT += s.t; });
     const totPct = totT ? Math.round(totD / totT * 100) : 0;
-    const allDates = Object.entries(dates)
-      .filter(([k]) => k.startsWith(`d:${sc.id}|`))
-      .map(([, v]) => v).filter(Boolean).sort().reverse();
+    const allDates = getScoutDateEntries(sc.id, dates)
+      .map(([, v]) => v).sort().reverse();
     summary.push([
       sc.name, sc.group||"", cs.name,
       csSt.pct, totPct, totD, totT,
@@ -555,7 +568,7 @@ async function exportPDFGeneral(scouts, prog, dates, attendance, stages, priorit
       stageList.forEach(st => { const s=scoutStageStats(sc,st,prog); totD+=s.d; totT+=s.t; });
       const totPct = totT ? Math.round(totD/totT*100) : 0;
       const cs = stageList.find(s=>scoutStageStats(sc,s,prog).pct<100 && scoutStageStats(sc,s,prog).d>0) || stageList[stageList.length-1];
-      const allDates = Object.entries(dates).filter(([k])=>k.startsWith(`d:${sc.id}|`)).map(([,v])=>v).filter(Boolean).sort().reverse();
+      const allDates = getScoutDateEntries(sc.id, dates).map(([,v])=>v).sort().reverse();
 
       if (y > 265) {
         doc.addPage();
@@ -1084,8 +1097,13 @@ input,textarea,select,button { font-family:inherit; }
   box-shadow:0 12px 40px rgba(0,0,0,0.65); animation:slideDown 0.18s ease; }
 .rv-chk { width:20px; height:20px; border-radius:6px; border:1.5px solid rgba(255,255,255,0.15);
   background:transparent; display:flex; align-items:center; justify-content:center;
-  flex-shrink:0; font-size:11px; color:#fff; transition:all 0.18s ease; }
+  flex-shrink:0; font-size:11px; color:#fff; transition:all 0.18s ease;
+  /* reset button styles */
+  padding:0; margin:0; appearance:none; -webkit-appearance:none;
+  box-sizing:border-box; font-family:inherit; }
 .rv-chk.popping { animation:checkPop 0.22s ease; }
+/* foco visible para accesibilidad de teclado */
+.rv-chk:focus-visible { outline:2px solid rgba(197,162,83,0.7); outline-offset:2px; }
 .rv-item-row { display:flex; align-items:center; gap:9px; padding:6px 8px;
   border-radius:7px; border:1px solid transparent;
   transition:background 0.12s,border-color 0.12s,opacity 0.18s; }
@@ -1140,19 +1158,44 @@ input,textarea,select,button { font-family:inherit; }
 .rv-field-err { font-size:10px; color:#E07A6E; margin-top:3px; font-family:'Source Sans 3',sans-serif; }
 .rv-field-req { color:#8F2235; font-size:10px; margin-left:2px; }
 .rv-stage-content { animation:stageSlide 0.18s ease; will-change:transform,opacity; }
+
+/* ── Fase 3: ficha individual ── */
+.rv-profile-header { display:flex; align-items:flex-start; justify-content:space-between;
+  flex-wrap:wrap; gap:12px; padding:16px 20px;
+  border-bottom:1px solid rgba(255,255,255,0.05); flex-shrink:0; }
+.rv-profile-kpi { display:flex; gap:10px; flex-wrap:wrap; padding:0 20px 14px;
+  flex-shrink:0; border-bottom:1px solid rgba(255,255,255,0.04); }
+.rv-profile-kpi-card { background:rgba(255,255,255,0.025); border:1px solid rgba(255,255,255,0.05);
+  border-radius:10px; padding:10px 14px; flex:1; min-width:90px; }
+.rv-stage-card { background:rgba(23,25,29,0.9); border:1px solid rgba(255,255,255,0.05);
+  border-radius:12px; overflow:hidden; transition:border-color 0.15s; }
+.rv-stage-card-hdr { display:flex; align-items:center; gap:10px; padding:12px 14px;
+  cursor:pointer; transition:background 0.12s; }
+.rv-stage-card-hdr:hover { background:rgba(255,255,255,0.02); }
+.rv-history-row { display:flex; align-items:flex-start; gap:10px;
+  padding:8px 0; border-bottom:1px solid rgba(255,255,255,0.04); }
+.rv-history-row:last-child { border-bottom:none; padding-bottom:0; }
+.rv-history-dot { width:6px; height:6px; border-radius:50%; flex-shrink:0; margin-top:4px; }
+.rv-profile-actions { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+
 .rv-clan-table { width:100%; border-collapse:collapse; font-size:12px; }
-.rv-clan-table th { padding:7px 10px; text-align:left; font-family:'Cinzel',serif;
-  font-size:8.5px; letter-spacing:1px; color:#6B7585; font-weight:700;
-  border-bottom:1px solid rgba(255,255,255,0.05); cursor:pointer; user-select:none; white-space:nowrap; }
-.rv-clan-table th:hover { color:#C5A253; }
-.rv-clan-table td { padding:7px 10px; border-bottom:1px solid rgba(255,255,255,0.03);
+.rv-clan-table th { padding:9px 12px; text-align:left; font-family:'Cinzel',serif;
+  font-size:8.5px; letter-spacing:1.2px; color:#6B7585; font-weight:700;
+  border-bottom:1px solid rgba(255,255,255,0.07); cursor:pointer; user-select:none; white-space:nowrap;
+  background:rgba(255,255,255,0.015); }
+.rv-clan-table th:hover { color:#C5A253; background:rgba(197,162,83,0.04); }
+.rv-clan-table td { padding:9px 12px; border-bottom:1px solid rgba(255,255,255,0.035);
   vertical-align:middle; font-family:'Source Sans 3',sans-serif; }
 .rv-clan-row { transition:background 0.12s; cursor:pointer; }
-.rv-clan-row:hover { background:rgba(255,255,255,0.025); }
+.rv-clan-row:hover { background:rgba(255,255,255,0.03); }
+.rv-clan-row:last-child td { border-bottom:none; }
 .rv-clan-row:hover .rv-quick-view { opacity:1; pointer-events:all; }
 .rv-stat-card { background:rgba(23,25,29,0.97); border:1px solid rgba(255,255,255,0.06);
-  border-radius:12px; padding:14px 16px; flex:1; min-width:110px; }
-.rv-stat-card:hover { border-color:rgba(255,255,255,0.1); }
+  border-radius:12px; padding:16px 18px; flex:1; min-width:110px;
+  transition:border-color 0.15s, box-shadow 0.15s; }
+.rv-stat-card:hover { border-color:rgba(255,255,255,0.12); box-shadow:0 2px 12px rgba(0,0,0,0.3); }
+.rv-stat-card.primary { min-width:140px; flex:0 0 auto; padding:18px 22px; }
+.rv-stat-card.primary:hover { border-color:rgba(197,162,83,0.3); box-shadow:0 4px 20px rgba(0,0,0,0.4); }
 .rv-quick-view { opacity:0; pointer-events:none; transition:opacity 0.15s;
   position:absolute; z-index:50; right:8px; top:50%; transform:translateY(-50%);
   background:#1E2025; border:1px solid rgba(197,162,83,0.25);
@@ -1161,12 +1204,12 @@ input,textarea,select,button { font-family:inherit; }
 .rv-priority-star { font-size:11px; cursor:pointer; transition:color 0.12s;
   padding:2px 4px; border-radius:3px; line-height:1; }
 .rv-priority-star:hover { background:rgba(197,162,83,0.15); }
-.rv-filter-chip { padding:8px 9px; border-radius:20px; font-size:10.5px; font-weight:600;
+.rv-filter-chip { padding:5px 10px; border-radius:20px; font-size:10.5px; font-weight:600;
   border:1px solid rgba(255,255,255,0.07); background:rgba(255,255,255,0.02);
   cursor:pointer; font-family:'Source Sans 3',sans-serif; color:#6B7585;
   transition:all 0.12s; white-space:nowrap;
-  min-height:36px; display:inline-flex; align-items:center; }
-.rv-filter-chip:hover { border-color:rgba(255,255,255,0.14); color:#9099AA; }
+  min-height:28px; display:inline-flex; align-items:center; }
+.rv-filter-chip:hover { border-color:rgba(255,255,255,0.14); color:#9099AA; background:rgba(255,255,255,0.04); }
 .rv-filter-chip.on { background:rgba(197,162,83,0.12); border-color:rgba(197,162,83,0.35); color:#C5A253; }
 .rv-report-card { background:rgba(23,25,29,0.97); border:1px solid rgba(255,255,255,0.06);
   border-radius:12px; padding:16px 18px; transition:border-color 0.15s,box-shadow 0.15s; }
@@ -1356,8 +1399,12 @@ function RadarChart({ stage, scoutId, prog, size = 200 }) {
   const scores = areas.map(area => {
     let t = 0, d = 0;
     stage.sections.forEach(sec => {
-      if (sec.area === area) sec.items.forEach((_, i) => {
-        t++; if (prog[pKey(scoutId, stage.id, sec.name, i)]) d++;
+      if (sec.area === area) sec.items.forEach((item, i) => {
+        t++;
+        const itemRef = typeof item === "string"
+          ? { legacyIdx: i, legacySecName: sec.name }
+          : item;
+        if (getItemProg(scoutId, stage, sec, itemRef, prog)) d++;
       });
     });
     return t ? d / t : 0;
@@ -1514,9 +1561,8 @@ function buildRoverFicha(sc, prog, dates, attendance, qrBase) {
   const qrLink = qrBase ? qrBase + encodeURIComponent(sc.name) : "";
 
   // Última actividad
-  const allDates = Object.entries(dates)
-    .filter(([k]) => k.startsWith(`d:${sc.id}|`))
-    .map(([,v]) => v).filter(Boolean).sort().reverse();
+  const allDates = getScoutDateEntries(sc.id, dates)
+    .map(([,v]) => v).sort().reverse();
   const lastActivity = allDates[0] || "Sin registro";
 
   // Barras de etapa
@@ -1721,9 +1767,8 @@ function exportAllHTML(scouts, prog, dates, attendance, filterIds, stagesList) {
     const tot = scoutTotalStats(sc, prog);
     const cs  = scoutCurrentStage(sc, prog);
     const att = scoutAttendanceStats(sc, attendance);
-    const allDates = Object.entries(dates)
-      .filter(([k]) => k.startsWith(`d:${sc.id}|`))
-      .map(([,v]) => v).filter(Boolean).sort().reverse();
+    const allDates = getScoutDateEntries(sc.id, dates)
+      .map(([,v]) => v).sort().reverse();
     const lastDate = allDates[0] || "—";
 
     const stages = (stagesList && stagesList.length > 0) ? stagesList : STAGES;
@@ -2397,6 +2442,7 @@ export default function RoverDashboard() {
   const [scoutStageFilter, setScoutStageFilter] = useState("all"); // RF-08: filtro por etapa
   const [editingScoutId, setEditingScoutId] = useState(null); // RF-05: edición inline
   const [editingName, setEditingName] = useState("");
+  const [editingGroup, setEditingGroup] = useState("");
   const [expItem, setExpItem]   = useState(null);
   const [exportMenu, setExportMenu] = useState(false);
   const [collapsedSecs, setCollapsedSecs] = useState({});
@@ -2621,11 +2667,21 @@ export default function RoverDashboard() {
   };
   const saveInlineName = (id) => {
     if (!editingName.trim()) { setEditingScoutId(null); return; }
-    const upd = dataRef.current.scouts.map(s => s.id === id ? { ...s, name: editingName.trim() } : s);
+    const prev = dataRef.current.scouts.find(s => s.id === id);
+    const newName  = editingName.trim();
+    const newGroup = editingGroup.trim();
+    // Solo persistir si algo cambió
+    const nameChanged  = prev && prev.name  !== newName;
+    const groupChanged = prev && (prev.group || "") !== newGroup;
+    if (!nameChanged && !groupChanged) { setEditingScoutId(null); return; }
+    const upd = dataRef.current.scouts.map(s =>
+      s.id === id ? { ...s, name: newName, group: newGroup } : s);
     saveScouts(upd);
     setEditingScoutId(null);
-    addToast("Nombre actualizado", "success", 1800);
-    addAudit(`Nombre actualizado: ${editingName.trim()}`, { type:"scout" });
+    // Construir mensaje de auditoría con campos modificados
+    const changed = [nameChanged && "nombre", groupChanged && "grupo"].filter(Boolean).join(" y ");
+    addToast("Información actualizada", "success", 1800);
+    addAudit(`Información actualizada (${changed}): ${newName}`, { type:"scout", elementId: id });
   };
   const deleteScout = (id) => {
     if (!isAdmin) return;
@@ -2748,10 +2804,14 @@ export default function RoverDashboard() {
   const stageStats = (scoutId, stage) => {
     let t = 0, d = 0;
     stage.sections.forEach(sec => {
-      const secItems = (sec.items||[]).filter(it => it.active !== false);
-      secItems.forEach(item => {
+      // Preservar índice original para claves legacy — iterar sobre todos y saltar los inactivos
+      (sec.items||[]).forEach((item, origIdx) => {
+        if (item !== null && typeof item === "object" && item.active === false) return;
         t++;
-        if (getItemProg(scoutId, stage, sec, item, prog)) d++;
+        const itemRef = typeof item === "string"
+          ? { legacyIdx: origIdx, legacySecName: sec.name }
+          : item;
+        if (getItemProg(scoutId, stage, sec, itemRef, prog)) d++;
       });
     });
     return { t, d, pct: t ? Math.round(d / t * 100) : 0 };
@@ -2773,8 +2833,12 @@ export default function RoverDashboard() {
   const areaScore = (scoutId, stage, area) => {
     let t = 0, d = 0;
     stage.sections.forEach(sec => {
-      if (sec.area === area) sec.items.forEach((_, i) => {
-        t++; if (prog[pKey(scoutId, stage.id, sec.name, i)]) d++;
+      if (sec.area === area) sec.items.forEach((item, i) => {
+        t++;
+        const itemRef = typeof item === "string"
+          ? { legacyIdx: i, legacySecName: sec.name }
+          : item;
+        if (getItemProg(scoutId, stage, sec, itemRef, prog)) d++;
       });
     });
     return t ? Math.round(d / t * 100) : 0;
@@ -2809,16 +2873,17 @@ export default function RoverDashboard() {
           subtitle: cfg.subtitle || fallback.subtitle,
           description: cfg.description || fallback.description,
           investidura: cfg.investidura || fallback.investidura,
+          stableId: cfg.stableId || fallback.stableId,
           active: cfg.active !== false,
           // sections rebuilt from config preserving legacySecName/legacyIdx
           sections: (cfg.sections || fallback.sections).map(sec => ({
             ...sec,
             name: sec.name,
             area: sec.area,
+            // Items kept as full objects to preserve stableId/legacyIdx for getItemProg/getItemDate/toggleItem
             items: (sec.items || [])
               .filter(it => it.active !== false)
-              .sort((a, b) => (a.order||a.legacyIdx||0) - (b.order||b.legacyIdx||0))
-              .map(it => typeof it === 'string' ? it : it.text),
+              .sort((a, b) => (a.order||a.legacyIdx||0) - (b.order||b.legacyIdx||0)),
           }))
         };
       });
@@ -2835,9 +2900,8 @@ export default function RoverDashboard() {
       const cs  = getCurrStage(sc.id);
       const ts  = totalStats(sc.id);
       const css = stageStats(sc.id, cs);
-      const allDates = Object.entries(dates)
-        .filter(([k]) => k.startsWith(`d:${sc.id}|`))
-        .map(([,v]) => v).filter(Boolean).sort().reverse();
+      const allDates = getScoutDateEntries(sc.id, dates)
+        .map(([,v]) => v).sort().reverse();
       const lastDate  = allDates[0] || null;
       const daysSince = lastDate
         ? Math.floor((Date.now() - new Date(lastDate)) / 86400000)
@@ -3048,7 +3112,7 @@ export default function RoverDashboard() {
             </span>
           )}
           {saveErr && (
-            <span className="rv-badge error" style={{ fontSize:"10px" }}>⚠ Sin conexión</span>
+            <span className="rv-badge error" style={{ fontSize:"10px" }}>⚠ Error de sincronización</span>
           )}
           {isAdmin ? (
             <>
@@ -3369,76 +3433,161 @@ export default function RoverDashboard() {
               </th>
             );
 
-            // RF-06: actividad reciente — últimas 8 fechas únicas
-            const recentActivity = Object.entries(dates)
-              .filter(([, v]) => !!v)
-              .map(([k, v]) => {
-                const parts = k.replace("d:","").split("|");
-                const scId = parts[0];
-                const sc = scouts.find(s => s.id === scId);
-                return sc ? { name: sc.name, date: v, key: k } : null;
-              })
-              .filter(Boolean)
-              .sort((a, b) => b.date.localeCompare(a.date))
+            // RF-06: actividad reciente — últimas 8 combinaciones únicas Rover + fecha.
+            // Cada fecha puede estar repetida en varios objetivos del mismo Rover.
+            const recentActivityByScoutDate = new Map();
+            Object.entries(dates || {}).forEach(([key, value]) => {
+              if (!value) return;
+              const match = key.match(/^(?:d|ds):([^|]+)\|/);
+              if (!match) return;
+              const scId = match[1];
+              const sc = scouts.find(s => s.id === scId);
+              if (!sc) return;
+              const uniqueKey = `${scId}|${value}`;
+              if (!recentActivityByScoutDate.has(uniqueKey)) {
+                recentActivityByScoutDate.set(uniqueKey, {
+                  name: sc.name, date: value, key: uniqueKey
+                });
+              }
+            });
+            const recentActivity = Array.from(recentActivityByScoutDate.values())
+              .sort((a, b) => String(b.date).localeCompare(String(a.date)))
               .slice(0, 8);
 
             return (
-              <div className="fade-in" style={{ flex:1, overflow:"auto", padding:"16px 18px",
-                display:"flex", flexDirection:"column", gap:"14px" }}>
+              <div className="fade-in" style={{ flex:1, overflow:"auto", padding:"18px 20px",
+                display:"flex", flexDirection:"column", gap:"16px" }}>
 
-                {/* RF-09: Tarjetas de resumen */}
-                <div style={{ display:"flex", gap:"10px", flexWrap:"wrap" }}>
-                  {[
-                    { label:"Rovers", value:totalRovers, color:DS.brand.gold, sub:"registrados" },
-                    { label:"Con avance", value:withActivity, color:DS.state.done, sub:"con progresión iniciada" },
-                    { label:"Sin inicio", value:noActivity, color:DS.text.tertiary, sub:"sin objetivos marcados" },
-                    { label:"Completados", value:completedCount, color:DS.state.done, sub:"100% total" },
-                    { label:"Objetivos", value:`${totalDone}/${totalItems}`, color:DS.state.infoLight, sub:"del clan completos" },
-                    { label:"Sin actividad", value:inactiveList.length, color:inactiveList.length>0 ? DS.state.inprogress : DS.text.muted, sub:`+${INACTIVE_DAYS} días sin registro` },
-                  ].map((card, i) => (
-                    <div key={i} className="rv-stat-card"
-                      onClick={() => card.label==="Sin actividad" && setClanFilter(clanFilter==="inactive"?"all":"inactive")}
-                      style={{ cursor: card.label==="Sin actividad" ? "pointer" : "default",
-                        borderColor: card.label==="Sin actividad" && clanFilter==="inactive" ? `${DS.state.inprogress}44` : undefined }}>
-                      <div style={{ fontFamily:DS.font.display, fontSize:"22px",
-                        fontWeight:"700", color:card.color, lineHeight:1 }}>{card.value}</div>
-                      <div style={{ fontSize:"11px", fontWeight:"700", color:DS.text.primary,
-                        fontFamily:DS.font.body, marginTop:"4px" }}>{card.label}</div>
-                      <div style={{ fontSize:"9.5px", color:DS.text.muted,
-                        fontFamily:DS.font.body, marginTop:"1px" }}>{card.sub}</div>
+                {/* ── Encabezado del dashboard ── */}
+                <div style={{ display:"flex", alignItems:"flex-start", justifyContent:"space-between",
+                  flexWrap:"wrap", gap:"8px" }}>
+                  <div>
+                    <div style={{ fontFamily:DS.font.display, fontSize:"16px", fontWeight:"700",
+                      color:DS.text.primary, letterSpacing:"1.5px", lineHeight:1 }}>
+                      PANEL DEL CLAN
                     </div>
-                  ))}
+                    <div style={{ fontFamily:DS.font.body, fontSize:"11px", color:DS.text.secondary,
+                      marginTop:"4px" }}>
+                      {sysConfig?.groupName || "Grupo Scout No. 12"} · {sysConfig?.clanName || "Clan Rover"}
+                    </div>
+                    <div style={{ fontFamily:DS.font.body, fontSize:"10px", color:DS.text.tertiary,
+                      marginTop:"2px" }}>
+                      Progresión Cartilla 2.0 — resumen general del clan
+                    </div>
+                  </div>
+                  <div style={{ display:"flex", alignItems:"center", gap:"8px" }}>
+                    {syncing && !saveErr && (
+                      <span style={{ display:"flex", alignItems:"center", gap:"5px",
+                        fontSize:"10px", color:"rgba(197,162,83,0.5)",
+                        fontFamily:DS.font.body }}>
+                        <span className="rv-sync-dot" aria-hidden="true" />
+                        Guardando…
+                      </span>
+                    )}
+                    {saveErr && (
+                      <span className="rv-badge error" style={{ fontSize:"10px" }}>⚠ Error de sincronización</span>
+                    )}
+                    {!syncing && !saveErr && (
+                      <span style={{ fontSize:"10px", color:DS.text.muted, fontFamily:DS.font.body }}>
+                        ✓ Sincronizado
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* ── KPI: card principal Rovers + cards secundarias ── */}
+                <div style={{ display:"flex", gap:"10px", flexWrap:"wrap", alignItems:"stretch" }}>
+                  {/* Card principal — total rovers */}
+                  <div className="rv-stat-card primary"
+                    style={{ borderColor:"rgba(197,162,83,0.2)", background:"rgba(23,25,29,0.98)" }}>
+                    <div style={{ fontFamily:DS.font.display, fontSize:"40px",
+                      fontWeight:"700", color:DS.brand.gold, lineHeight:1 }}>{totalRovers}</div>
+                    <div style={{ fontSize:"12px", fontWeight:"700", color:DS.text.primary,
+                      fontFamily:DS.font.body, marginTop:"6px", letterSpacing:"0.5px" }}>Rovers registrados</div>
+                    <div style={{ fontSize:"9.5px", color:DS.text.muted,
+                      fontFamily:DS.font.body, marginTop:"2px" }}>Clan activo</div>
+                  </div>
+
+                  {/* Cards secundarias */}
+                  <div style={{ display:"flex", gap:"10px", flexWrap:"wrap", flex:1 }}>
+                    {[
+                      { label:"Con avance",    value:withActivity,       color:DS.state.done,       sub:"progresión iniciada",          onClick:null },
+                      { label:"Sin inicio",    value:noActivity,         color:DS.text.tertiary,    sub:"sin objetivos marcados",        onClick:null },
+                      { label:"Completados",   value:completedCount,     color:DS.state.done,       sub:"100 % en todas las etapas",    onClick:null },
+                      { label:"Objetivos",     value:`${totalDone}/${totalItems}`, color:DS.state.infoLight, sub:"del clan completados", onClick:null },
+                      { label:"Sin actividad", value:inactiveList.length,
+                        color:inactiveList.length>0 ? DS.state.inprogress : DS.text.muted,
+                        sub:`+${INACTIVE_DAYS} días sin registro`,
+                        onClick:() => setClanFilter(clanFilter==="inactive"?"all":"inactive"),
+                        active: clanFilter==="inactive" },
+                    ].map((card, i) => {
+                      const cardStyle = {
+                        cursor: card.onClick ? "pointer" : "default",
+                        borderColor: card.active ? `${DS.state.inprogress}55` : undefined,
+                        background:  card.active ? "rgba(230,126,34,0.06)" : undefined,
+                      };
+                      const cardInner = <>
+                        <div style={{ fontFamily:DS.font.display, fontSize:"26px",
+                          fontWeight:"700", color:card.color, lineHeight:1 }}>{card.value}</div>
+                        <div style={{ fontSize:"11px", fontWeight:"700", color:DS.text.primary,
+                          fontFamily:DS.font.body, marginTop:"5px" }}>{card.label}</div>
+                        <div style={{ fontSize:"9.5px", color:DS.text.muted,
+                          fontFamily:DS.font.body, marginTop:"1px" }}>{card.sub}</div>
+                      </>;
+                      // KPI interactivo: usar <button> semántico para accesibilidad por teclado
+                      if (card.onClick) {
+                        return (
+                          <button key={i} className="rv-stat-card"
+                            onClick={card.onClick}
+                            aria-pressed={!!card.active}
+                            aria-label={`${card.label}: ${card.value}. ${card.sub}. ${card.active ? "Filtro activo, pulsar para desactivar" : "Pulsar para filtrar"}`}
+                            style={{ ...cardStyle, font:"inherit", border:"none", textAlign:"left",
+                              padding:0, appearance:"none", WebkitAppearance:"none" }}>
+                            {cardInner}
+                          </button>
+                        );
+                      }
+                      return (
+                        <div key={i} className="rv-stat-card" style={cardStyle}>
+                          {cardInner}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 <div style={{ display:"flex", gap:"14px", flexWrap:"wrap", alignItems:"flex-start" }}>
 
                   {/* ── Tabla principal (RF-02/RF-03/RF-04/RF-05/RF-08) ── */}
                   <div style={{ flex:1, minWidth:"320px" }}>
-                    {/* Search + filtros */}
-                    <div style={{ display:"flex", gap:"7px", marginBottom:"10px",
-                      flexWrap:"wrap", alignItems:"center" }}>
+
+                    {/* Search + filtros — separados visualmente */}
+                    <div style={{ display:"flex", gap:"8px", marginBottom:"6px",
+                      alignItems:"center", flexWrap:"wrap" }}>
                       <input className="rv-search" placeholder="🔍 Buscar Rover…"
                         value={clanSearch} onChange={e => setClanSearch(e.target.value)}
-                        style={{ flex:1, minWidth:"140px", maxWidth:"220px" }} />
-                      <div style={{ display:"flex", gap:"4px", flexWrap:"wrap" }}>
-                        {[
-                          { id:"all", label:"Todos" },
-                          ...activeStagesList.map(s => ({ id:s.id, label:s.numeral+" "+s.name })),
-                          { id:"initiated", label:"Con avance" },
-                          { id:"inactive", label:"⚠ Inactivos" },
-                          { id:"priority", label:"★ Prioritarios" },
-                        ].map(f => (
-                          <button key={f.id}
-                            className={`rv-filter-chip${clanFilter===f.id?" on":""}`}
-                            onClick={() => setClanFilter(f.id)}>
-                            {f.label}
-                          </button>
-                        ))}
-                      </div>
+                        style={{ flex:"0 0 auto", width:"200px" }} />
+                    </div>
+                    <div style={{ display:"flex", gap:"5px", flexWrap:"wrap", marginBottom:"12px",
+                      paddingBottom:"10px", borderBottom:"1px solid rgba(255,255,255,0.05)" }}>
+                      {[
+                        { id:"all", label:"Todos" },
+                        ...activeStagesList.map(s => ({ id:s.id, label:s.numeral+" "+s.name })),
+                        { id:"initiated", label:"Con avance" },
+                        { id:"inactive", label:"⚠ Inactivos" },
+                        { id:"priority", label:"★ Prioritarios" },
+                      ].map(f => (
+                        <button key={f.id}
+                          className={`rv-filter-chip${clanFilter===f.id?" on":""}`}
+                          aria-pressed={clanFilter===f.id}
+                          onClick={() => setClanFilter(f.id)}>
+                          {f.label}
+                        </button>
+                      ))}
                     </div>
 
                     {/* RF-08: tabla con overflow scroll */}
-                    <div style={{ background:"rgba(13,14,16,0.98)", border:"1px solid rgba(255,255,255,0.05)",
+                    <div style={{ background:"rgba(13,14,16,0.98)", border:"1px solid rgba(255,255,255,0.06)",
                       borderRadius:"12px", overflow:"hidden" }}>
                       <div style={{ overflowX:"auto" }}>
                         <table className="rv-clan-table">
@@ -3597,24 +3746,29 @@ export default function RoverDashboard() {
                     flexDirection:"column", gap:"10px" }}>
 
                     {/* RF-06: Actividad reciente */}
-                    <div style={{ background:"rgba(14,7,2,0.97)",
-                      border:"1px solid rgba(255,255,255,0.05)",
+                    <div style={{ background:DS.bg.surface,
+                      border:"1px solid rgba(255,255,255,0.06)",
                       borderRadius:"12px", padding:"12px 14px" }}>
                       <div style={{ fontFamily:DS.font.display, fontSize:"9px",
-                        color:DS.brand.goldMuted, letterSpacing:"1.5px",
-                        fontWeight:"700", marginBottom:"10px" }}>ACTIVIDAD RECIENTE</div>
+                        color:DS.brand.gold, letterSpacing:"1.5px",
+                        fontWeight:"700", marginBottom:"12px", opacity:0.6 }}>ACTIVIDAD RECIENTE</div>
                       {recentActivity.length === 0
-                        ? <div style={{ fontSize:"11px", color:DS.text.muted,
+                        ? <div style={{ fontSize:"11px", color:DS.text.tertiary,
                             fontFamily:DS.font.body }}>Sin registros aún</div>
                         : recentActivity.map((a, i) => (
                           <div key={i} style={{ display:"flex", alignItems:"flex-start",
-                            gap:"7px", marginBottom:"7px" }}>
-                            <span style={{ color:DS.state.done, fontSize:"10px",
-                              flexShrink:0, marginTop:"1px" }}>✓</span>
-                            <div>
+                            gap:"8px", paddingBottom:"9px", marginBottom:"9px",
+                            borderBottom: i < recentActivity.length - 1
+                              ? "1px solid rgba(255,255,255,0.04)" : "none" }}>
+                            <span style={{ color:DS.state.done, fontSize:"9px",
+                              flexShrink:0, marginTop:"2px", opacity:0.8 }}>●</span>
+                            <div style={{ flex:1, minWidth:0 }}>
                               <div style={{ fontSize:"11px", fontWeight:"600",
-                                color:DS.text.primary, lineHeight:"1.3" }}>{a.name}</div>
-                              <div style={{ fontSize:"9.5px", color:DS.text.muted }}>{a.date}</div>
+                                color:DS.text.primary, lineHeight:"1.3",
+                                overflow:"hidden", textOverflow:"ellipsis",
+                                whiteSpace:"nowrap" }}>{a.name}</div>
+                              <div style={{ fontSize:"9.5px", color:DS.text.tertiary,
+                                marginTop:"1px" }}>{a.date}</div>
                             </div>
                           </div>
                         ))
@@ -3623,17 +3777,20 @@ export default function RoverDashboard() {
 
                     {/* RF-07: Rovers sin actividad */}
                     {inactiveList.length > 0 && (
-                      <div style={{ background:"rgba(14,7,2,0.97)",
-                        border:"1px solid rgba(230,126,34,0.2)",
+                      <div style={{ background:DS.bg.surface,
+                        border:"1px solid rgba(230,126,34,0.22)",
                         borderRadius:"12px", padding:"12px 14px" }}>
                         <div style={{ fontFamily:DS.font.display, fontSize:"9px",
                           color:DS.state.inprogress, letterSpacing:"1.5px",
                           fontWeight:"700", marginBottom:"8px" }}>
                           ⚠ SIN ACTIVIDAD +{INACTIVE_DAYS}d
                         </div>
-                        {inactiveList.map(({ sc, cs, daysSince }) => (
+                        {inactiveList.map(({ sc, cs, daysSince }, i) => (
                           <div key={sc.id} style={{ display:"flex", alignItems:"center",
-                            gap:"7px", marginBottom:"6px", cursor:"pointer" }}
+                            gap:"7px", paddingBottom:"7px", marginBottom:"7px",
+                            borderBottom: i < inactiveList.length - 1
+                              ? "1px solid rgba(255,255,255,0.04)" : "none",
+                            cursor:"pointer" }}
                             onClick={() => { setSelId(sc.id); setView("main");
                               setStageId(getCurrStage(sc.id).id); setDetailFilter("all"); }}>
                             <div style={{ width:"20px", height:"20px", borderRadius:"50%",
@@ -3660,18 +3817,21 @@ export default function RoverDashboard() {
 
                     {/* RF-11: Seguimiento prioritario */}
                     {priorityIds.size > 0 && (
-                      <div style={{ background:"rgba(14,7,2,0.97)",
+                      <div style={{ background:DS.bg.surface,
                         border:`1px solid ${DS.brand.gold}33`,
                         borderRadius:"12px", padding:"12px 14px" }}>
                         <div style={{ fontFamily:DS.font.display, fontSize:"9px",
                           color:DS.brand.gold, letterSpacing:"1.5px",
                           fontWeight:"700", marginBottom:"8px" }}>★ SEGUIMIENTO PRIORITARIO</div>
-                        {scouts.filter(s => priorityIds.has(s.id)).map(sc => {
+                        {scouts.filter(s => priorityIds.has(s.id)).map((sc, i, arr) => {
                           const cs = getCurrStage(sc.id);
                           const ts = totalStats(sc.id);
                           return (
                             <div key={sc.id} style={{ display:"flex", alignItems:"center",
-                              gap:"6px", marginBottom:"5px", cursor:"pointer" }}
+                              gap:"6px", paddingBottom:"7px", marginBottom:"7px",
+                              borderBottom: i < arr.length - 1
+                                ? "1px solid rgba(255,255,255,0.04)" : "none",
+                              cursor:"pointer" }}
                               onClick={() => { setSelId(sc.id); setView("main");
                                 setStageId(getCurrStage(sc.id).id); setDetailFilter("all"); }}>
                               <div style={{ width:"20px", height:"20px", borderRadius:"50%",
@@ -4159,7 +4319,7 @@ export default function RoverDashboard() {
                         gap:"10px" }}>
                         {[
                           { label:"Versión del Dashboard", value:"Cartilla 2.0 · Fase 11", icon:"🏷", color:DS.brand.gold },
-                          { label:"Estado de Firebase", value:saveErr?"⚠ Sin conexión":"✓ Conectado", icon:"🔥",
+                          { label:"Estado de Firebase", value:saveErr?"⚠ Error de sync":"✓ Conectado", icon:"🔥",
                             color:saveErr?DS.state.error:DS.state.done },
                           { label:"Último guardado", value:syncing?"Guardando…":"Sincronizado", icon:"☁",
                             color:DS.state.done },
@@ -4307,6 +4467,7 @@ export default function RoverDashboard() {
                         {["all","trash","restore","stage","objective","scout"].map(f => (
                           <button key={f}
                             className={`rv-filter-chip${auditTypeFilter===f?" on":""}`}
+                            aria-pressed={auditTypeFilter===f}
                             onClick={() => setAuditTypeFilter(f)}
                             style={{ background: auditTypeFilter===f ? "rgba(197,162,83,0.12)":undefined,
                               borderColor: auditTypeFilter===f ? "rgba(197,162,83,0.35)":undefined,
@@ -4579,9 +4740,8 @@ export default function RoverDashboard() {
               if (filter === "priority") return scouts.filter(s => priorityIds.has(s.id));
               if (filter === "active") return scouts.filter(s => totalStats(s.id).d > 0);
               if (filter === "inactive") return scouts.filter(s => {
-                const allDates = Object.entries(dates)
-                  .filter(([k]) => k.startsWith(`d:${s.id}|`))
-                  .map(([,v]) => v).filter(Boolean).sort().reverse();
+                const allDates = getScoutDateEntries(s.id, dates)
+                  .map(([,v]) => v).sort().reverse();
                 const last = allDates[0];
                 return !last || Math.floor((new Date()-new Date(last))/86400000) >= INACTIVE_DAYS;
               });
@@ -4680,6 +4840,7 @@ export default function RoverDashboard() {
                     ].map(f => (
                       <button key={f.id}
                         className={`rv-filter-chip${reportFilter===f.id?" on":""}`}
+                        aria-pressed={reportFilter===f.id}
                         onClick={() => setReportFilter(f.id)}>
                         {f.label}
                         {reportFilter===f.id && f.id!=="all" &&
@@ -5469,21 +5630,9 @@ export default function RoverDashboard() {
             </div>
           )}
 
-          {/* ── VISTA PRINCIPAL: layout con nav de etapas (RF-01 a RF-09) ─────── */}
+          {/* ── VISTA PRINCIPAL: Ficha individual rediseñada (Fase 3) ─────────── */}
           {view === "main" && selScout && (() => {
             const currStage = getCurrStage(selId);
-
-            // RF-05: la última etapa visitada persiste en stageId (ya es estado React)
-            // Al seleccionar un Rover nuevo, getCurrStage determina la etapa inicial
-
-            // helpers de estado visual (sin tocar Firebase)
-            const itemStatus = (stId, secName, idx) => {
-              const k  = pKey(selId, stId, secName, idx);
-              const dk = dKey(selId, stId, secName, idx);
-              if (prog[k]) return "done";
-              if (dates[dk]) return "inprogress";
-              return "pending";
-            };
             const STATUS_CFG = {
               done:       { label:"Completado",  dot:DS.state.done, icon:"✓" },
               inprogress: { label:"En proceso",  dot:DS.state.inprogress, icon:"◐" },
@@ -5495,7 +5644,6 @@ export default function RoverDashboard() {
               { id:"inprogress", label:"En proceso"  },
               { id:"done",       label:"Completados" },
             ];
-
             const isStageCollapsed = (st) => {
               if (collapsedStages[st.id] !== undefined) return collapsedStages[st.id];
               return st.id !== currStage.id;
@@ -5505,232 +5653,334 @@ export default function RoverDashboard() {
                 ...p,
                 [stId]: !isStageCollapsed(activeStagesList.find(s => s.id === stId) || activeStagesList[0])
               }));
-
-            const selectedSt = activeStagesList.find(s => s.id === stageId) || currStage;
-            const selStats = stageStats(selId, selectedSt);
-            const inv = invDates[invKey(selId, selectedSt.id)];
-
-            // RF-02: resumen de etapa seleccionada
-            let doneCount = 0, inprogCount = 0, pendCount = 0;
-            selectedSt.sections.forEach(sec => sec.items.forEach((_, idx) => {
-              const st = itemStatus(selectedSt.id, sec.name, idx);
-              if (st === "done") doneCount++;
-              else if (st === "inprogress") inprogCount++;
-              else pendCount++;
-            }));
-
+            const totalGenPct = totStats.pct;
+            const INACTIVE_DAYS = 21;
+            // Usar getScoutDateEntries (prefijo exacto) — mismo helper que el panel del Clan
+            const lastDateAll = getScoutDateEntries(selId, dates)
+              .map(([,v]) => v).sort().reverse()[0] || null;
+            const daysSinceAll = lastDateAll
+              ? Math.floor((Date.now() - new Date(lastDateAll)) / 86400000) : 9999;
+            // Mismo criterio que el panel del Clan: solo inactivo si ya inició progresión
+            const isInactiveRover = daysSinceAll >= INACTIVE_DAYS && totStats.d > 0;
+            let allDone = 0, allInprog = 0, allPend = 0, allTotal = 0;
+            activeStagesList.forEach(st => {
+              st.sections.forEach(sec => {
+                // Preservar índice original para claves legacy — saltar inactivos sin filtrar
+                (sec.items || []).forEach((item, origIdx) => {
+                  if (item !== null && typeof item === "object" && item.active === false) return;
+                  const itemRef = typeof item === "string"
+                    ? { legacyIdx: origIdx, legacySecName: sec.name } : item;
+                  const done = getItemProg(selId, st, sec, itemRef, prog);
+                  const dv   = getItemDate(selId, st, sec, itemRef, dates);
+                  allTotal++;
+                  if (done) allDone++;
+                  else if (dv) allInprog++;
+                  else allPend++;
+                });
+              });
+            });
+            // Usar cantidades reales, no porcentaje redondeado
+            const stagesDone   = activeStagesList.filter(st => { const s = stageStats(selId, st); return s.t > 0 && s.d === s.t; }).length;
+            const stagesInprog = activeStagesList.filter(st => { const s = stageStats(selId, st); return s.d > 0 && s.d < s.t; }).length;
+            const stagesPend   = activeStagesList.length - stagesDone - stagesInprog;
+            const totalStages  = activeStagesList.length;
+            const DonutChart = () => {
+              const r = 44, cx = 60, cy = 60, stroke = 11;
+              const circ = 2 * Math.PI * r;
+              const segs = [
+                { value: stagesDone,   color: DS.state.done },
+                { value: stagesInprog, color: DS.state.inprogress },
+                { value: stagesPend,   color: "rgba(255,255,255,0.12)" },
+              ];
+              let offset = 0;
+              const paths = segs.map((seg, i) => {
+                const pct = totalStages > 0 ? seg.value / totalStages : (i === 2 ? 1 : 0);
+                const len = pct * circ;
+                const el = (<circle key={i} cx={cx} cy={cy} r={r} fill="none"
+                  stroke={seg.color} strokeWidth={stroke}
+                  strokeDasharray={`${len} ${circ - len}`}
+                  strokeDashoffset={-offset} strokeLinecap="butt"
+                  style={{ transition:"stroke-dasharray 0.4s ease" }} />);
+                offset += len;
+                return el;
+              });
+              return (
+                <svg width="120" height="120" viewBox="0 0 120 120"
+                  style={{ transform:"rotate(-90deg)", flexShrink:0 }}>
+                  <circle cx={cx} cy={cy} r={r} fill="none"
+                    stroke="rgba(255,255,255,0.05)" strokeWidth={stroke} />
+                  {paths}
+                  <text x={cx} y={cy} textAnchor="middle" dominantBaseline="central"
+                    style={{ transform:"rotate(90deg)", transformOrigin:`${cx}px ${cy}px`,
+                      fill:DS.text.primary, fontFamily:"'Cinzel',serif",
+                      fontSize:"16px", fontWeight:"700" }}>{totalGenPct}%</text>
+                </svg>
+              );
+            };
+            const scoutHistory = Object.entries(dates)
+              .filter(([k, v]) => !!v && (k.startsWith(`d:${selId}|`) || k.startsWith(`ds:${selId}|`)))
+              .map(([k, v]) => {
+                const isStable = k.startsWith("ds:");
+                const parts = k.replace(/^d[s]?:/, "").split("|");
+                // parts: [scoutId, stageId/stableId, secName/secStableId, itemIdx/itemStableId]
+                let stLabel = "", secLabel = "", itemLabel = "";
+                // stageKey / secKey / itemKey — IDs estructurales para deduplicación cruzada
+                let resolvedStageId = "", resolvedSecId = "", resolvedItemId = "";
+                activeStagesList.forEach(st => {
+                  if (isStable && st.stableId === parts[1]) { stLabel = st.name; resolvedStageId = st.stableId || String(st.id); }
+                  else if (!isStable && String(st.id) === parts[1]) { stLabel = st.name; resolvedStageId = String(st.id); }
+                  if (stLabel) {
+                    st.sections.forEach(sec => {
+                      if (isStable ? sec.stableId === parts[2] : sec.name === parts[2]) {
+                        secLabel = sec.name;
+                        resolvedSecId = sec.stableId || sec.name;
+                        sec.items.forEach((item, i) => {
+                          const isObj = typeof item === "object";
+                          if (isStable && isObj && item.stableId === parts[3]) {
+                            itemLabel = item.text || "";
+                            resolvedItemId = item.stableId;
+                          } else if (!isStable && String(isObj ? (item.legacyIdx ?? i) : i) === parts[3]) {
+                            itemLabel = isObj ? (item.text || "") : item;
+                            // Para dedup cruzada: si el ítem tiene stableId, usarlo; si no, usar posición original
+                            resolvedItemId = (isObj && item.stableId) ? item.stableId : parts[3];
+                          }
+                        });
+                      }
+                    });
+                  }
+                });
+                return { key: k, date: v, stLabel, secLabel, itemLabel,
+                  resolvedStageId, resolvedSecId, resolvedItemId };
+              })
+              .filter(e => e.date)
+              .sort((a, b) => b.date.localeCompare(a.date));
+            // Deduplicación por identidad estructural:
+            // Cuando un mismo objetivo tiene clave d: y ds:, ambas resuelven a los mismos
+            // resolvedStageId+resolvedSecId+resolvedItemId (via stableId del ítem).
+            // Si no se puede resolver (IDs vacíos), conservar ambas entradas.
+            const historyDedup = (() => {
+              const seen = new Map(); // identidad estructural → entry
+              const unresolved = [];
+              for (const e of scoutHistory) {
+                if (e.resolvedStageId && e.resolvedSecId && e.resolvedItemId) {
+                  const logicKey = `${e.resolvedStageId}||${e.resolvedSecId}||${e.resolvedItemId}`;
+                  const prev = seen.get(logicKey);
+                  // Conservar la más reciente (scoutHistory ya viene ordenado desc)
+                  if (!prev) seen.set(logicKey, e);
+                } else {
+                  unresolved.push(e);
+                }
+              }
+              return [...seen.values(), ...unresolved]
+                .sort((a, b) => b.date.localeCompare(a.date))
+                .slice(0, 20);
+            })();
+            const historyUniq = historyDedup;
             return (
-              <div className="rv-content-area" style={{ flex:1, overflow:"hidden",
-                display:"flex", flexDirection:"row" }}>
+              <div className="fade-in" style={{ flex:1, overflowY:"auto", overflowX:"hidden",
+                display:"flex", flexDirection:"column", minHeight:0 }}>
 
-                {/* ── RF-01: Panel de navegación por etapas — permanente ─────────── */}
-                <nav className="rv-stage-nav" aria-label="Navegación por etapas"
-                  style={{ width:"160px", flexShrink:0,
-                  background:DS.bg.surface,
-                  borderRight:"1px solid rgba(197,162,83,0.08)",
-                  overflowY:"auto", overflowX:"hidden",
-                  display:"flex", flexDirection:"column", gap:"3px",
-                  padding:"10px 6px" }}>
-
-                  {/* RF-06: Acción de exportar — siempre visible en nav */}
-                  <div style={{ padding:"0 2px 8px", borderBottom:"1px solid rgba(255,255,255,0.04)",
-                    marginBottom:"4px" }}>
-                    <div style={{ fontSize:"9px", fontFamily:"'Cinzel',serif",
-                      color:DS.text.muted, letterSpacing:"1.5px", fontWeight:"700",
-                      marginBottom:"6px" }}>ETAPAS</div>
-
-                    {/* RF-01/RF-02: botones de etapa con % individual */}
-                    {activeStagesList.map(st => {
-                      const s = stageStats(selId, st);
-                      const isActive = st.id === currStage.id;
-                      const isSel = st.id === stageId;
-                      return (
-                        <button key={st.id}
-                          className={`stage-nav-btn rv-stage-nav-item${isSel ? " active-stage" : ""}`}
-                          onClick={() => { setStageId(st.id); setDetailFilter("all"); }}
-                          style={{ width:"100%", display:"flex", flexDirection:"column",
-                            alignItems:"flex-start", gap:"4px", padding:"8px 8px",
-                            background: isSel ? `${st.color}18` : "transparent",
-                            border:`1px solid ${isSel ? st.color+"44" : "transparent"}`,
-                            borderRadius:"8px", cursor:"pointer", marginBottom:"2px",
-                            transition:"all 0.12s",
-                            opacity: (!isActive && s.pct === 0) ? 0.45 : 1 }}>
-                          <div style={{ display:"flex", alignItems:"center",
-                            justifyContent:"space-between", width:"100%" }}>
-                            <span style={{ fontFamily:"'Cinzel',serif", fontSize:"9px",
-                              fontWeight:"700", color:st.color, opacity:.8 }}>{st.numeral}</span>
-                            {/* RF-01: porcentaje individual siempre visible */}
-                            <span className="rv-stage-nav-pct"
-                              style={{ fontSize:"12px", fontWeight:"700",
-                                color: isSel ? st.color : `${st.color}88`,
-                                fontFamily:"'Cinzel',serif" }}>{s.pct}%</span>
-                          </div>
-                          <span className="rv-stage-name"
-                            style={{ fontSize:"10.5px", fontWeight:"600", textAlign:"left",
-                              color: isSel ? DS.text.primary : DS.text.tertiary, lineHeight:"1.3",
-                              fontFamily:"'Source Sans 3',sans-serif" }}>{st.name}</span>
-                          {/* RF-01/RF-02/RF-04: barra + contadores */}
-                          <div className="rv-prog-track" style={{ width:"100%", height:"4px", marginTop:"4px" }}>
-                            <div className={`rv-prog-fill${s.pct===100?" done":""}`}
-                              style={{ width:`${s.pct}%`,
-                                background: s.pct===100 ? undefined : st.color,
-                                opacity: isSel ? 1 : 0.45 }} />
-                          </div>
-                          <div style={{ display:"flex", alignItems:"center",
-                            justifyContent:"space-between", width:"100%", marginTop:"2px" }}>
-                            <span style={{ fontSize:"8.5px", color:DS.text.muted,
-                              fontFamily:"'Source Sans 3',sans-serif" }}>{s.d}/{s.t}</span>
-                            {s.pct === 100
-                              ? <span style={{ fontSize:"8px", color:DS.state.done, lineHeight:1 }}>✓</span>
-                              : isActive
-                                ? <span style={{ fontSize:"8px", color:st.color, lineHeight:1, opacity:.9 }}>●</span>
-                                : null
-                            }
-                          </div>
-                        </button>
-                      );
-                    })}
+                {/* ── ELEMENTO 1: Encabezado institucional ── */}
+                <div className="rv-profile-header">
+                  {/* Nombre + estado — sin avatar */}
+                  <div style={{ flex:1, minWidth:0 }}>
+                    {isAdmin && editingScoutId === selId ? (
+                      /* Formulario de edición: nombre + grupo */
+                      <div style={{ display:"flex", flexDirection:"column", gap:"6px",
+                        maxWidth:"340px" }}>
+                        <input className="rv-inline-edit"
+                          style={{ fontSize:"15px", fontWeight:"700" }}
+                          placeholder="Nombre completo"
+                          value={editingName}
+                          onChange={e => setEditingName(e.target.value)}
+                          onKeyDown={e => {
+                            if (e.key === "Enter") saveInlineName(selId);
+                            if (e.key === "Escape") setEditingScoutId(null);
+                          }}
+                          autoFocus />
+                        <input className="rv-inline-edit"
+                          style={{ fontSize:"12px" }}
+                          placeholder="Grupo (opcional)"
+                          value={editingGroup}
+                          onChange={e => setEditingGroup(e.target.value)}
+                          onKeyDown={e => {
+                            if (e.key === "Enter") saveInlineName(selId);
+                            if (e.key === "Escape") setEditingScoutId(null);
+                          }} />
+                      </div>
+                    ) : (
+                      <div style={{ fontFamily:"'Cinzel',serif", fontSize:"17px",
+                        fontWeight:"700", color:DS.text.primary, lineHeight:1.2,
+                        overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
+                        {selScout.name}
+                      </div>
+                    )}
+                    <div style={{ display:"flex", alignItems:"center", gap:"8px", marginTop:"5px",
+                      flexWrap:"wrap" }}>
+                      {/* Porcentaje general — prominente */}
+                      <span style={{ fontFamily:"'Cinzel',serif", fontSize:"13px",
+                        fontWeight:"700", lineHeight:1,
+                        color: totalGenPct === 100 ? DS.state.done : DS.brand.gold }}>
+                        {totalGenPct}%
+                      </span>
+                      <span style={{ color:"rgba(255,255,255,0.12)", fontSize:"10px" }}>·</span>
+                      <span style={{ fontFamily:"'Cinzel',serif", fontSize:"10px",
+                        color:currStage.color, fontWeight:"700" }}>
+                        {currStage.numeral} · {currStage.name}
+                      </span>
+                      {isInactiveRover
+                        ? <span className="rv-badge warning" style={{
+                            background:"rgba(230,126,34,0.1)", color:DS.state.inprogress,
+                            border:"1px solid rgba(230,126,34,0.28)", borderRadius:"9999px",
+                            padding:"1px 7px", fontSize:"9px", fontWeight:"700",
+                            fontFamily:DS.font.display }}>⚠ Inactivo</span>
+                        : totStats.pct === 100
+                          ? <span className="rv-badge complete">✓ Completo</span>
+                          : totStats.pct > 0
+                            ? <span className="rv-badge inprog">En progreso</span>
+                            : <span className="rv-badge pending">Sin inicio</span>
+                      }
+                    </div>
+                    {/* Grupo — visible cuando no se está editando */}
+                    {!editingScoutId && selScout.group && (
+                      <div style={{ fontSize:"10px", color:DS.text.tertiary,
+                        fontFamily:DS.font.body, marginTop:"2px" }}>{selScout.group}</div>
+                    )}
                   </div>
 
-                  {/* RF-06: Acciones permanentes */}
-                  <button onClick={() => setView("radar")}
-                    className="btn-action"
-                    style={{ width:"100%", padding:"7px 8px",
-                      fontSize:"10.5px", textAlign:"left", marginBottom:"3px" }}>
-                    📊 Radar
-                  </button>
-
-                  {/* Export — RF-06 */}
-                  <div style={{ position:"relative" }}>
-                    <button onClick={(e) => { e.stopPropagation(); setExportMenu(m => !m); }}
-                      className="btn-action"
-                      style={{ width:"100%", padding:"7px 8px",
-                        fontSize:"10.5px", textAlign:"left" }}>
-                      ↓ Exportar
-                    </button>
-                    {exportMenu && (
-                      <div style={{ position:"fixed", left:"168px", top:"auto",
-                        background:DS.bg.card, border:"1px solid rgba(197,162,83,0.25)",
-                        borderRadius:"9px", padding:"6px", zIndex:300, minWidth:"240px",
-                        boxShadow:"0 8px 24px rgba(0,0,0,0.5)" }}
-                        onClick={e => e.stopPropagation()}>
-                        {[
-                          ["📄 Reporte HTML / PDF", () => { const html = exportAllHTML(scouts, prog, dates, attendance, null, activeStagesList); const w = window.open("", "_blank"); w.document.write(html); w.document.close(); setExportMenu(false); }],
-                          ["📊 CSV — Progresión", () => { exportAllCSV(scouts, prog, dates, activeStagesList); setExportMenu(false); }],
-                          ["📋 CSV — Asistencia", () => { exportAllAttendanceCSV(scouts, attendance); setExportMenu(false); }],
-                        ].map(([lbl, fn], i) => (
-                          <button key={i} className="ebtn" onClick={fn}
+                  {/* Acciones */}
+                  <div className="rv-profile-actions">
+                    {/* Editar información — acción principal visible, solo admin */}
+                    {isAdmin && (
+                      <button className="btn-action"
+                        style={{ fontSize:"11px", padding:"6px 12px",
+                          background: editingScoutId === selId
+                            ? `${DS.brand.gold}22` : undefined,
+                          borderColor: editingScoutId === selId
+                            ? `${DS.brand.gold}55` : undefined,
+                          color: editingScoutId === selId ? DS.brand.gold : undefined }}
+                        onClick={() => {
+                          if (editingScoutId === selId) {
+                            saveInlineName(selId);
+                          } else {
+                            setEditingScoutId(selId);
+                            setEditingName(selScout.name);
+                            setEditingGroup(selScout.group || "");
+                          }
+                        }}>
+                        {editingScoutId === selId ? "✓ Guardar" : "✎ Editar información"}
+                      </button>
+                    )}
+                    {/* Menú secundario: Exportar ficha + Regresar al panel */}
+                    <div style={{ position:"relative" }}>
+                      <button className="btn-action"
+                        style={{ fontSize:"11px", padding:"6px 10px" }}
+                        onClick={e => { e.stopPropagation(); setExportMenu(m => !m); }}>
+                        ··· Más
+                      </button>
+                      {exportMenu && (
+                        <div style={{ position:"absolute", right:0, top:"calc(100% + 4px)",
+                          background:DS.bg.card, border:"1px solid rgba(197,162,83,0.25)",
+                          borderRadius:"9px", padding:"6px", zIndex:300, minWidth:"210px",
+                          boxShadow:"0 8px 24px rgba(0,0,0,0.5)" }}
+                          onClick={e => e.stopPropagation()}>
+                          {/* Exportar ficha individual — reutiliza exportPDFFicha */}
+                          <button className="ebtn"
                             style={{ display:"block", width:"100%", textAlign:"left",
                               padding:"9px 10px", background:"none", border:"none",
                               borderRadius:"6px", color:"#D8D0C8", fontSize:"12px",
-                              cursor:"pointer", fontFamily:"'Source Sans 3',sans-serif",
-                              transition:"background 0.15s" }}>{lbl}</button>
+                              cursor:"pointer", fontFamily:DS.font.body,
+                              transition:"background 0.15s" }}
+                            onClick={async () => {
+                              setExportMenu(false);
+                              await exportPDFFicha(selScout, prog, dates, attendance,
+                                activeStagesList, (msg) => setPdfProgress(msg));
+                            }}>
+                            📄 Exportar ficha individual
+                          </button>
+                          {/* Regresar al panel — solo admin */}
+                          {isAdmin && (
+                            <button className="ebtn"
+                              style={{ display:"block", width:"100%", textAlign:"left",
+                                padding:"9px 10px", background:"none", border:"none",
+                                borderRadius:"6px", color:"#D8D0C8", fontSize:"12px",
+                                cursor:"pointer", fontFamily:DS.font.body,
+                                transition:"background 0.15s" }}
+                              onClick={() => { setExportMenu(false); setView("clan"); }}>
+                              ← Regresar al panel
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* ── ELEMENTO 2: Resumen de progresión + Donut ── */}
+                <div style={{ padding:"14px 20px 12px",
+                  borderBottom:"1px solid rgba(255,255,255,0.04)", flexShrink:0 }}>
+                  <div style={{ display:"flex", gap:"16px", alignItems:"center", flexWrap:"wrap" }}>
+
+                    {/* Donut chart */}
+                    <div style={{ position:"relative", flexShrink:0 }}>
+                      <DonutChart />
+                    </div>
+
+                    {/* KPI cards */}
+                    <div style={{ flex:1, display:"flex", flexDirection:"column", gap:"8px", minWidth:"200px" }}>
+                      <div style={{ display:"flex", gap:"8px", flexWrap:"wrap" }}>
+                        {[
+                          { label:"Progreso general", value:`${totalGenPct}%`,
+                            color: totalGenPct===100 ? DS.state.done : DS.brand.gold, big:true },
+                          { label:"Objetivos completados",  value:`${allDone}/${allTotal}`, color:DS.state.done },
+                          { label:"En proceso", value:allInprog,     color:DS.state.inprogress },
+                          { label:"Pendientes", value:allPend,       color:DS.text.tertiary },
+                        ].map((k, i) => (
+                          <div key={i} className="rv-profile-kpi-card"
+                            style={ k.big ? { borderColor:"rgba(197,162,83,0.15)", flex:"0 0 auto" } : {} }>
+                            <div style={{ fontFamily:DS.font.display,
+                              fontSize: k.big ? "26px" : "20px", fontWeight:"700",
+                              color:k.color, lineHeight:1 }}>{k.value}</div>
+                            <div style={{ fontSize:"9.5px", color:DS.text.tertiary,
+                              fontFamily:DS.font.body, marginTop:"3px" }}>{k.label}</div>
+                          </div>
                         ))}
                       </div>
-                    )}
-                  </div>
-                </nav>
-
-                {/* ── RF-03/RF-04: Contenido de la etapa seleccionada ───────────── */}
-                <div key={stageId} className="rv-stage-content"
-                  style={{ flex:1, overflow:"hidden", display:"flex",
-                  flexDirection:"column", minWidth:0, minHeight:0 }}>
-
-                  {/* Encabezado de etapa — fijo arriba */}
-                  <div style={{ padding:"12px 16px",
-                    borderBottom:`1px solid ${selectedSt.color}22`,
-                    background:`linear-gradient(135deg, ${selectedSt.bg}CC, rgba(10,6,4,0.99))`,
-                    flexShrink:0 }}>
-                    <div style={{ display:"flex", alignItems:"flex-start",
-                      justifyContent:"space-between", gap:"10px" }}>
-                      <div style={{ flex:1, minWidth:0 }}>
-                        <div style={{ display:"flex", alignItems:"center", gap:"8px",
-                          flexWrap:"wrap", marginBottom:"4px" }}>
-                          <span style={{ fontFamily:"'Cinzel',serif", fontSize:"13px",
-                            fontWeight:"700", color:selectedSt.color, opacity:.7 }}>{selectedSt.numeral}</span>
-                          <span style={{ fontFamily:"'Cinzel',serif", fontSize:"16px",
-                            fontWeight:"700", color:DS.text.primary }}>{selectedSt.name}</span>
-                          {selectedSt.id === currStage.id && (
-                            <span className="rv-badge active">● ACTIVA</span>
-                          )}
-                          {selStats.pct === 100 && (
-                            <span className="rv-badge complete">✓ COMPLETA</span>
-                          )}
-                        </div>
-                        <div style={{ fontSize:"11px", color:DS.text.tertiary,
-                          fontFamily:"'Source Sans 3',sans-serif" }}>{selectedSt.subtitle}</div>
-                      </div>
-                      {/* RF-01/RF-02/RF-04/RF-05: porcentaje prominente */}
-                      <div style={{ textAlign:"right", flexShrink:0 }}>
-                        <div style={{ fontFamily:"'Cinzel',serif", fontSize:"34px",
-                          fontWeight:"700", lineHeight:1,
-                          color: selStats.pct===100 ? DS.state.done : selectedSt.color,
-                          transition:"color 0.25s" }}>{selStats.pct}%</div>
-                        <div style={{ fontSize:"10px", color:DS.text.muted,
-                          fontFamily:"'Source Sans 3',sans-serif",
-                          marginTop:"3px" }}>{selStats.d}/{selStats.t} req.</div>
-                      </div>
-                    </div>
-                    {/* RF-10: última modificación */}
-                    {(() => {
-                      const lastMod = Object.entries(dates)
-                        .filter(([k]) => k.startsWith(`d:${selId}|${selectedSt.id}|`))
-                        .map(([,v]) => v).filter(Boolean).sort().reverse()[0];
-                      return lastMod ? (
-                        <div style={{ fontSize:"9.5px", color:DS.text.muted,
-                          fontFamily:"'Source Sans 3',sans-serif", marginTop:"4px" }}>
-                          Última actividad: <span style={{ color:DS.text.tertiary }}>{lastMod}</span>
-                        </div>
-                      ) : null;
-                    })()}
-                    {/* RF-01/RF-02/RF-03/RF-05: barra principal + métricas */}
-                    <div style={{ marginTop:"10px" }}>
-                      <div className="rv-prog-track" style={{ height:"8px" }}>
-                        <div className={`rv-prog-fill${selStats.pct===100?" done":""}`}
-                          style={{ width:`${selStats.pct}%`,
-                            background: selStats.pct===100 ? undefined
-                              : `linear-gradient(90deg, ${selectedSt.color}BB, ${selectedSt.color})` }} />
-                      </div>
-                      <div style={{ display:"flex", alignItems:"center",
-                        justifyContent:"space-between", marginTop:"6px",
-                        flexWrap:"wrap", gap:"4px" }}>
-                        <div style={{ display:"flex", gap:"12px", flexWrap:"wrap" }}>
-                          <span style={{ fontSize:"11px", fontFamily:"'Source Sans 3',sans-serif",
-                            color:DS.text.tertiary }}>
-                            <span style={{ color:DS.state.done, fontWeight:"700" }}>{doneCount}</span>
-                            {" de "}{selStats.t}{" completados"}
-                          </span>
-                          {pendCount > 0 && (
-                            <span style={{ fontSize:"11px", fontFamily:"'Source Sans 3',sans-serif",
-                              color:DS.text.tertiary }}>
-                              <span style={{ color:selectedSt.color, fontWeight:"700" }}>{pendCount}</span>
-                              {" pendientes"}
+                      {/* Leyenda del donut */}
+                      <div style={{ display:"flex", gap:"12px", flexWrap:"wrap" }}>
+                        {[
+                          { label:"Completadas", value:stagesDone,   color:DS.state.done },
+                          { label:"En proceso",  value:stagesInprog, color:DS.state.inprogress },
+                          { label:"Pendientes",  value:stagesPend,   color:"rgba(255,255,255,0.3)" },
+                        ].map((l, i) => (
+                          <div key={i} style={{ display:"flex", alignItems:"center", gap:"5px" }}>
+                            <div style={{ width:"8px", height:"8px", borderRadius:"50%",
+                              background:l.color, flexShrink:0 }} />
+                            <span style={{ fontSize:"10px", color:DS.text.secondary,
+                              fontFamily:DS.font.body }}>
+                              {l.label} <strong style={{ color:l.color }}>{l.value}</strong>/{totalStages}
                             </span>
-                          )}
-                          {inprogCount > 0 && (
-                            <span style={{ fontSize:"11px", fontFamily:"'Source Sans 3',sans-serif",
-                              color:DS.text.tertiary }}>
-                              <span style={{ color:DS.state.inprogress, fontWeight:"700" }}>{inprogCount}</span>
-                              {" en proceso"}
-                            </span>
-                          )}
-                        </div>
-                        {selStats.pct === 100 && (
-                          <span style={{ fontSize:"10px", color:DS.state.done,
-                            fontFamily:"'Source Sans 3',sans-serif", fontWeight:"700" }}>
-                            ✓ Etapa completada
-                          </span>
-                        )}
+                          </div>
+                        ))}
                       </div>
                     </div>
                   </div>
+                </div>
 
-                  {/* RF-06/RF-08: Filtros — posición y estilo consistentes */}
-                  <div style={{ display:"flex", gap:"5px", flexWrap:"wrap",
-                    padding:"8px 14px",
-                    borderBottom:"1px solid rgba(255,255,255,0.03)",
-                    alignItems:"center", flexShrink:0 }}>
-                    <span style={{ fontSize:"9px", fontFamily:"'Cinzel',serif",
+                {/* Contenido scrollable */}
+                <div ref={scrollRef}
+                  style={{ flex:1, overflowY:"auto", padding:"14px 20px",
+                    display:"flex", flexDirection:"column", gap:"12px" }}>
+
+                  {/* ── ELEMENTO 3: Tarjetas de etapas ── */}
+                  <div style={{ fontFamily:DS.font.display, fontSize:"9px",
+                    color:DS.text.muted, letterSpacing:"1.5px", fontWeight:"700",
+                    marginBottom:"2px" }}>ETAPAS</div>
+
+                  {/* Filtros globales */}
+                  <div style={{ display:"flex", gap:"5px", flexWrap:"wrap", alignItems:"center",
+                    paddingBottom:"10px", borderBottom:"1px solid rgba(255,255,255,0.04)" }}>
+                    <span style={{ fontSize:"9px", fontFamily:DS.font.display,
                       color:DS.text.muted, letterSpacing:"1px", fontWeight:"700",
                       marginRight:"4px" }}>FILTRAR:</span>
                     {FILTERS.map(f => {
@@ -5739,256 +5989,359 @@ export default function RoverDashboard() {
                         <button key={f.id}
                           className={`rv-filter-btn${isAct ? " active" : ""}`}
                           aria-pressed={isAct}
-                          aria-label={`Filtrar: ${f.label}`}
                           onClick={() => setDetailFilter(f.id)}
                           style={{
-                            background: isAct ? `${selectedSt.color}20` : undefined,
-                            borderColor: isAct ? `${selectedSt.color}55` : undefined,
-                            color: isAct ? selectedSt.color : undefined,
+                            background: isAct ? `rgba(197,162,83,0.12)` : undefined,
+                            borderColor: isAct ? `rgba(197,162,83,0.35)` : undefined,
+                            color: isAct ? DS.brand.gold : undefined,
                           }}>{f.label}</button>
                       );
                     })}
                   </div>
 
-                  {/* Contenido scrollable — único contenedor con scroll */}
-                  <div ref={scrollRef}
-                    style={{ flex:1, overflowY:"auto", overflowX:"hidden",
-                    minHeight:0, padding:"12px 14px",
-                    display:"flex", flexDirection:"column", gap:"10px" }}>
+                  {activeStagesList.map(st => {
+                    const s = stageStats(selId, st);
+                    const isActive = st.id === currStage.id;
+                    const collapsed = isStageCollapsed(st);
+                    const invDate = invDates[invKey(selId, st.id)];
 
-                    {/* Investidura */}
-                    <div onClick={() => toggleInv(selectedSt.id)}
-                      style={{ display:"flex", alignItems:"center", gap:"8px",
-                        padding:"8px 12px",
-                        background: inv ? `${selectedSt.color}12` : "rgba(255,255,255,0.015)",
-                        border:`1px solid ${inv ? selectedSt.color+"33" : "rgba(255,255,255,0.04)"}`,
-                        borderRadius:"7px", cursor: isAdmin ? "pointer" : "default",
-                        flexShrink:0 }}>
-                      <div style={{ width:"15px", height:"15px", borderRadius:"4px",
-                        border:`1.5px solid ${inv ? selectedSt.color : "rgba(255,255,255,0.15)"}`,
-                        background: inv ? selectedSt.color : "transparent",
-                        display:"flex", alignItems:"center", justifyContent:"center",
-                        flexShrink:0, fontSize:"9px", color:"#fff" }}>{inv && "✓"}</div>
-                      <span style={{ fontSize:"11.5px", fontWeight:"700",
-                        color: inv ? selectedSt.color : DS.text.tertiary,
-                        fontFamily:"'Source Sans 3',sans-serif" }}>🎖️ {selectedSt.investidura}</span>
-                      {inv && <span style={{ fontSize:"10px", color:DS.text.tertiary,
-                        fontFamily:"'Source Sans 3',sans-serif", marginLeft:"4px" }}>· {inv}</span>}
-                    </div>
+                    return (
+                      <div key={st.id} className="rv-stage-card"
+                        style={{ borderColor: isActive ? `${st.color}33` : "rgba(255,255,255,0.05)",
+                          boxShadow: isActive ? `0 2px 12px ${st.color}0A` : "none" }}>
 
-                    {/* Secciones de la etapa seleccionada */}
-                    {selectedSt.sections.map(sec => {
-                      let sd = 0;
-                      sec.items.forEach((_, i) => {
-                        if (prog[pKey(selId, selectedSt.id, sec.name, i)]) sd++;
-                      });
-                      const secKey = `${selectedSt.id}|${sec.name}`;
-                      const collapsed = !!collapsedSecs[secKey];
-
-                      const filteredItems = sec.items.map((rawItem, idx) => {
-                        const itemObj = typeof rawItem === "object" ? rawItem : null;
-                        const itemText = itemObj ? (itemObj.text || rawItem) : rawItem;
-                        // Use stable read: getItemProg for done, legacy itemStatus for inprogress
-                        const isDone = getItemProg(selId, selectedSt, sec, itemObj || { legacyIdx: idx, legacySecName: sec.name }, prog);
-                        const dateVal = getItemDate(selId, selectedSt, sec, itemObj || { legacyIdx: idx, legacySecName: sec.name }, dates);
-                        const status = isDone ? "done"
-                          : dateVal ? "inprogress"
-                          : "pending";
-                        return { item: itemText, idx, itemObj, status, dateVal };
-                      }).filter(({ status }) => {
-                        if (detailFilter === "all") return true;
-                        return status === detailFilter;
-                      });
-
-                      if (filteredItems.length === 0) return null;
-
-                      // RF-10: sección de la etapa activa recibe más protagonismo si tiene pendientes
-                      const secPct = Math.round(sd/sec.items.length*100);
-                      const secIsPrimary = selectedSt.id === currStage.id && secPct < 100;
-
-                      return (
-                        // RF-01/RF-05/RF-08/RF-11: tarjeta unificada, superficie interactiva
-                        <div key={sec.name}
-                          className={`rv-card${secIsPrimary ? "" : ""}`}
-                          style={{
-                            borderColor: secIsPrimary
-                              ? `${selectedSt.color}22`
-                              : "rgba(255,255,255,0.04)",
-                            boxShadow: secIsPrimary
-                              ? `0 2px 16px ${selectedSt.color}08`
-                              : "none",
-                          }}>
-
-                          {/* RF-04/RF-06/RF-11: cabecera con acciones rápidas */}
-                          <div className="rv-card-hdr sec-hdr"
-                            role="button" tabIndex={0}
-                            aria-expanded={!collapsed}
-                            aria-label={`${sec.name} — ${collapsed?"expandir":"contraer"}`}
-                            onKeyDown={e => (e.key==="Enter"||e.key===" ") && toggleSec(secKey)}
-                            onClick={() => toggleSec(secKey)}>
-                            <div style={{ flex:1, minWidth:0 }}>
-                              <div style={{ fontFamily:"'Cinzel',serif", fontSize:"9.5px",
-                                fontWeight:"700", color:DS.brand.gold, letterSpacing:"1px",
-                                textTransform:"uppercase", marginBottom:"2px" }}>{sec.name}</div>
-                              <div style={{ fontSize:"9.5px", color:selectedSt.color,
-                                fontFamily:"'Source Sans 3',sans-serif",
-                                opacity:.8 }}>Área: {sec.area}</div>
+                        {/* Cabecera de etapa */}
+                        <div className="rv-stage-card-hdr"
+                          onClick={() => toggleStageCollapse(st.id)}
+                          style={{ background: collapsed ? "transparent" : `${st.bg}99` }}>
+                          {/* Indicador numérico */}
+                          <div style={{ width:"32px", height:"32px", borderRadius:"50%",
+                            background:`${st.color}22`, border:`1.5px solid ${st.color}66`,
+                            display:"flex", alignItems:"center", justifyContent:"center",
+                            flexShrink:0 }}>
+                            <span style={{ fontFamily:DS.font.display, fontSize:"9px",
+                              fontWeight:"700", color:st.color }}>{st.numeral}</span>
+                          </div>
+                          <div style={{ flex:1, minWidth:0 }}>
+                            <div style={{ display:"flex", alignItems:"center", gap:"6px",
+                              flexWrap:"wrap" }}>
+                              <span style={{ fontFamily:DS.font.display, fontSize:"13px",
+                                fontWeight:"700", color:DS.text.primary }}>{st.name}</span>
+                              {isActive && <span className="rv-badge active">● ACTIVA</span>}
+                              {s.t > 0 && s.d === s.t
+                                ? <span className="rv-badge complete">✓ COMPLETA</span>
+                                : s.d > 0
+                                  ? <span className="rv-badge inprog">EN PROGRESO</span>
+                                  : <span className="rv-badge pending">PENDIENTE</span>
+                              }
                             </div>
-                            <div style={{ display:"flex", alignItems:"center",
-                              gap:"8px", flexShrink:0 }}>
-                              {/* RF-11: acción rápida — solo admin, visible en hover */}
-                              {isAdmin && !collapsed && (
-                                <div className="rv-sec-actions" onClick={e => e.stopPropagation()}>
-                                  <button className="rv-qbtn"
-                                    title="Marcar todos como completados"
-                                    onClick={() => {
-                                      sec.items.forEach((rawIt, i) => {
-                                        const itObj = typeof rawIt === "object" ? rawIt : null;
-                                        const done = getItemProg(selId, selectedSt, sec,
-                                          itObj || { legacyIdx: i, legacySecName: sec.name }, prog);
-                                        if (!done)
-                                          toggleItem(selectedSt.id, sec.name, i, itObj, selectedSt, sec);
-                                      });
-                                    }}>✓ todos</button>
+                            <div style={{ fontSize:"10px", color:DS.text.tertiary,
+                              fontFamily:DS.font.body, marginTop:"1px" }}>{st.subtitle}</div>
+                          </div>
+                          {/* Métricas + chevron */}
+                          <div style={{ display:"flex", alignItems:"center", gap:"10px",
+                            flexShrink:0 }}>
+                            <div style={{ textAlign:"right" }}>
+                              <div style={{ fontFamily:DS.font.display, fontSize:"22px",
+                                fontWeight:"700", lineHeight:1,
+                                color: s.pct===100 ? DS.state.done : st.color }}>{s.pct}%</div>
+                              <div style={{ fontSize:"9.5px", color:DS.text.muted,
+                                fontFamily:DS.font.body }}>{s.d}/{s.t}</div>
+                            </div>
+                            <span style={{ color:DS.text.muted, fontSize:"10px" }}>
+                              {collapsed ? "▼" : "▲"}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Barra de progreso */}
+                        <div className="rv-prog-track" style={{ height:"3px", borderRadius:0 }}>
+                          <div className={`rv-prog-fill${s.pct===100?" done":""}`}
+                            style={{ width:`${s.pct}%`,
+                              background: s.pct===100 ? undefined
+                                : `linear-gradient(90deg,${st.color}99,${st.color})` }} />
+                        </div>
+
+                        {/* Contenido expandido */}
+                        {!collapsed && (
+                          <div style={{ padding:"10px 14px 14px",
+                            display:"flex", flexDirection:"column", gap:"8px" }}>
+
+                            {/* Investidura */}
+                            <div onClick={() => toggleInv(st.id)}
+                              style={{ display:"flex", alignItems:"center", gap:"8px",
+                                padding:"7px 10px",
+                                background: invDate ? `${st.color}12` : "rgba(255,255,255,0.015)",
+                                border:`1px solid ${invDate ? st.color+"33" : "rgba(255,255,255,0.04)"}`,
+                                borderRadius:"7px", cursor: isAdmin ? "pointer" : "default" }}>
+                              <div style={{ width:"14px", height:"14px", borderRadius:"4px",
+                                border:`1.5px solid ${invDate ? st.color : "rgba(255,255,255,0.15)"}`,
+                                background: invDate ? st.color : "transparent",
+                                display:"flex", alignItems:"center", justifyContent:"center",
+                                flexShrink:0, fontSize:"9px", color:"#fff" }}>{invDate && "✓"}</div>
+                              <span style={{ fontSize:"11px", fontWeight:"700",
+                                color: invDate ? st.color : DS.text.tertiary,
+                                fontFamily:DS.font.body }}>🎖️ {st.investidura}</span>
+                              {invDate && <span style={{ fontSize:"9.5px", color:DS.text.tertiary,
+                                fontFamily:DS.font.body, marginLeft:"4px" }}>· {invDate}</span>}
+                            </div>
+
+                            {/* Secciones */}
+                            {st.sections.map(sec => {
+                              let sd = 0, activeTotal = 0;
+                              // Preservar índice original; saltar inactivos sin filtrar el array
+                              sec.items.forEach((item, origIdx) => {
+                                if (item !== null && typeof item === "object" && item.active === false) return;
+                                activeTotal++;
+                                const itemRef = typeof item === "string"
+                                  ? { legacyIdx: origIdx, legacySecName: sec.name }
+                                  : item;
+                                if (getItemProg(selId, st, sec, itemRef, prog)) sd++;
+                              });
+                              const secKey = `${st.id}|${sec.name}`;
+                              const secCollapsed = !!collapsedSecs[secKey];
+                              const secPct = activeTotal ? Math.round(sd / activeTotal * 100) : 0;
+
+                              // filteredItems: excluir inactivos, conservar origIdx para claves legacy
+                              const filteredItems = sec.items
+                                .map((rawItem, origIdx) => ({ rawItem, origIdx }))
+                                .filter(({ rawItem }) =>
+                                  !(rawItem !== null && typeof rawItem === "object" && rawItem.active === false))
+                                .map(({ rawItem, origIdx }) => {
+                                  const itemObj = typeof rawItem === "object" ? rawItem : null;
+                                  const itemText = itemObj ? (itemObj.text || rawItem) : rawItem;
+                                  const isDone = getItemProg(selId, st, sec, itemObj || { legacyIdx: origIdx, legacySecName: sec.name }, prog);
+                                  const dateVal = getItemDate(selId, st, sec, itemObj || { legacyIdx: origIdx, legacySecName: sec.name }, dates);
+                                  const status = isDone ? "done" : dateVal ? "inprogress" : "pending";
+                                  return { item: itemText, idx: origIdx, itemObj, status, dateVal };
+                                })
+                                .filter(({ status }) => detailFilter === "all" || status === detailFilter);
+
+                              if (filteredItems.length === 0) return null;
+
+                              return (
+                                <div key={sec.name} className="rv-card"
+                                  style={{ borderColor:"rgba(255,255,255,0.04)",
+                                    boxShadow:"none" }}>
+
+                                  <div className="rv-card-hdr sec-hdr"
+                                    role="button" tabIndex={0}
+                                    aria-expanded={!secCollapsed}
+                                    aria-label={`${sec.name} — ${secCollapsed?"expandir":"contraer"}`}
+                                    onKeyDown={e => (e.key==="Enter"||e.key===" ") && toggleSec(secKey)}
+                                    onClick={() => toggleSec(secKey)}>
+                                    <div style={{ flex:1, minWidth:0 }}>
+                                      <div style={{ fontFamily:DS.font.display, fontSize:"9.5px",
+                                        fontWeight:"700", color:DS.brand.gold, letterSpacing:"1px",
+                                        textTransform:"uppercase", marginBottom:"2px" }}>{sec.name}</div>
+                                      <div style={{ fontSize:"9.5px", color:st.color,
+                                        fontFamily:DS.font.body, opacity:.8 }}>Área: {sec.area}</div>
+                                    </div>
+                                    <div style={{ display:"flex", alignItems:"center",
+                                      gap:"8px", flexShrink:0 }}>
+                                      {isAdmin && !secCollapsed && (
+                                        <div className="rv-sec-actions" onClick={e => e.stopPropagation()}>
+                                          <button className="rv-qbtn"
+                                            title="Marcar todos como completados"
+                                            onClick={() => {
+                                              sec.items.forEach((rawIt, i) => {
+                                                const itObj = typeof rawIt === "object" ? rawIt : null;
+                                                const done = getItemProg(selId, st, sec,
+                                                  itObj || { legacyIdx: i, legacySecName: sec.name }, prog);
+                                                if (!done) toggleItem(st.id, sec.name, i, itObj, st, sec);
+                                              });
+                                            }}>✓ todos</button>
+                                        </div>
+                                      )}
+                                      <div style={{ textAlign:"right" }}>
+                                        <div style={{ fontSize:"13px", fontWeight:"700",
+                                          color:st.color, fontFamily:DS.font.display, lineHeight:1 }}>{secPct}%</div>
+                                        <div style={{ fontSize:"9px", color:DS.text.muted,
+                                          fontFamily:DS.font.body, marginTop:"1px" }}>{sd}/{activeTotal}</div>
+                                      </div>
+                                      <div style={{ width:"20px", height:"20px",
+                                        display:"flex", alignItems:"center", justifyContent:"center",
+                                        borderRadius:"5px", background:"rgba(255,255,255,0.03)",
+                                        color:DS.text.muted, fontSize:"10px", flexShrink:0 }}>
+                                        {secCollapsed ? "▼" : "▲"}
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  <div className="rv-prog-track" style={{ height:"3px",
+                                    margin:"0", borderRadius:"0",
+                                    background:"rgba(255,255,255,0.04)" }}>
+                                    <div className={`rv-prog-fill${secPct===100?" done":""}`}
+                                      style={{ width:`${secPct}%`,
+                                        background: secPct===100 ? undefined : st.color }} />
+                                  </div>
+
+                                  {!secCollapsed && (
+                                    <div className="rv-card-body" style={{ padding:"6px 10px 10px",
+                                      display:"flex", flexDirection:"column", gap:"2px" }}>
+                                      {filteredItems.map(({ item, idx, itemObj, status, dateVal }) => {
+                                        const itemDate = dateVal || "";
+                                        const expK = `${st.id}|${sec.name}|${idx}`;
+                                        const isExp = expItem === expK;
+                                        const cfg = STATUS_CFG[status];
+                                        const isDone = status === "done";
+                                        const isInProg = status === "inprogress";
+
+                                        return (
+                                          <div key={idx}>
+                                            <div
+                                              className={`rv-item-row check-row${isDone ? " done" : ""}${isExp ? " expanded" : ""}`}
+                                              style={{ borderColor: isExp ? `${st.color}22` : "transparent",
+                                                background: isExp ? `${st.color}06` : "transparent" }}>
+
+                                              <button className={`rv-chk${poppingItems.has(
+                                                  itemObj?.stableId && st.stableId && sec.stableId
+                                                    ? pKeyS(selId, st.stableId, sec.stableId, itemObj.stableId)
+                                                    : pKey(selId, st.id, sec.name, idx)
+                                                ) ? " popping" : ""}`}
+                                                role="checkbox"
+                                                aria-checked={isDone ? true : isInProg ? "mixed" : false}
+                                                aria-label={`${cfg.label}: ${isDone ? "completado" : isInProg ? "en progreso" : "pendiente"}`}
+                                                onClick={() => toggleItem(st.id, sec.name, idx, itemObj, st, sec)}
+                                                disabled={!isAdmin}
+                                                title={cfg.label}
+                                                style={{
+                                                  borderColor: isDone ? st.color : isInProg ? DS.state.inprogress : "rgba(255,255,255,0.18)",
+                                                  background: isDone ? st.color : isInProg ? "rgba(230,126,34,0.15)" : "transparent",
+                                                  cursor: isAdmin ? "pointer" : "default",
+                                                  width:"18px", height:"18px", borderRadius:"5px",
+                                                  fontSize:"10px",
+                                                  boxShadow: isDone ? `0 0 6px ${st.color}55` : "none",
+                                                  transition:"all 0.2s ease",
+                                                }}>
+                                                {isDone && "✓"}
+                                                {isInProg && <span style={{ color:DS.state.inprogress, fontSize:"8px" }}>◐</span>}
+                                              </button>
+
+                                              <span
+                                                style={{ fontSize:"12.5px",
+                                                  color: isDone ? DS.text.muted : "#D8D0C8",
+                                                  textDecoration: isDone ? "line-through" : "none",
+                                                  lineHeight:"1.4", flex:1,
+                                                  fontFamily:DS.font.body }}>
+                                                {item}
+                                              </span>
+
+                                              {itemDate && (
+                                                <span style={{ fontSize:"9px",
+                                                  color: isDone ? "#2A1808" : DS.state.inprogress,
+                                                  fontFamily:DS.font.body,
+                                                  flexShrink:0, whiteSpace:"nowrap" }}>
+                                                  {itemDate}
+                                                </span>
+                                              )}
+
+                                              <button className="expbtn"
+                                                style={{ background:"none", border:"none",
+                                                  color: isExp ? st.color : "#2A1808",
+                                                  fontSize:"9px", cursor:"pointer",
+                                                  padding:"3px 5px", flexShrink:0,
+                                                  borderRadius:"4px",
+                                                  transition:"color 0.12s, background 0.12s" }}
+                                                title={isExp ? "Ocultar fecha de cumplimiento" : "Ver fecha de cumplimiento"}
+                                                aria-label={isExp ? "Ocultar fecha de cumplimiento" : "Ver fecha de cumplimiento"}
+                                                aria-expanded={isExp}
+                                                onClick={() => setExpItem(isExp ? null : expK)}>
+                                                {isExp ? "▲" : "▼"}
+                                              </button>
+                                            </div>
+
+                                            {isExp && (
+                                              <div className="fade-in rv-item-detail"
+                                                style={{ borderColor:`${st.color}18` }}>
+                                                <span style={{ fontSize:"10px", color:"#5A7A8A",
+                                                  whiteSpace:"nowrap",
+                                                  fontFamily:DS.font.body }}>📅 Fecha:</span>
+                                                <input type="date" className="di"
+                                                  disabled={!isAdmin}
+                                                  value={itemDate}
+                                                  onChange={e => setItemDate(st.id, sec.name, idx, e.target.value, itemObj, st, sec)} />
+                                                {itemDate && isAdmin && (
+                                                  <button onClick={() => setItemDate(st.id, sec.name, idx, "", itemObj, st, sec)}
+                                                    style={{ background:"none", border:"none",
+                                                      color:DS.text.muted, fontSize:"10px",
+                                                      cursor:"pointer", padding:"0 3px" }}>✕</button>
+                                                )}
+                                                <span style={{ fontSize:"10px", marginLeft:"auto",
+                                                  color: cfg.dot === "rgba(255,255,255,0.18)" ? DS.text.muted : cfg.dot,
+                                                  fontFamily:DS.font.body, fontWeight:"600", whiteSpace:"nowrap" }}>
+                                                  {cfg.icon} {cfg.label}
+                                                </span>
+                                              </div>
+                                            )}
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  {/* ── ELEMENTO 4: Historial cronológico ── */}
+                  <div style={{ marginTop:"4px" }}>
+                    <div style={{ fontFamily:DS.font.display, fontSize:"9px",
+                      color:DS.text.muted, letterSpacing:"1.5px", fontWeight:"700",
+                      marginBottom:"10px" }}>HISTORIAL DE ACTIVIDAD</div>
+
+                    <div style={{ background:DS.bg.surface,
+                      border:"1px solid rgba(255,255,255,0.05)",
+                      borderRadius:"12px", padding:"14px 16px" }}>
+                      {historyUniq.length === 0 ? (
+                        <div style={{ fontSize:"11px", color:DS.text.tertiary,
+                          fontFamily:DS.font.body }}>Sin registros de actividad aún.</div>
+                      ) : (
+                        historyUniq.map((e, i) => {
+                          // Todos los registros representan el mismo tipo de evento (registro de fecha
+                          // de objetivo), sin metadatos que distingan tipos de actividad.
+                          // No se diferencia por formato de clave (ds: vs d:) ya que eso es
+                          // almacenamiento, no semántica de actividad.
+                          const dotColor = DS.brand.gold;
+                          return (
+                          <div key={e.key} className="rv-history-row">
+                            <div className="rv-history-dot"
+                              style={{ background: dotColor, marginTop:"5px" }} />
+                            <div style={{ flex:1, minWidth:0 }}>
+                              {e.itemLabel
+                                ? <div style={{ fontSize:"12px", fontWeight:"600",
+                                    color:DS.text.primary, lineHeight:"1.4",
+                                    overflow:"hidden", textOverflow:"ellipsis",
+                                    whiteSpace:"nowrap", fontFamily:DS.font.body }}>
+                                    {e.itemLabel}
+                                  </div>
+                                : <div style={{ fontSize:"11px", color:DS.text.tertiary,
+                                    fontFamily:DS.font.body, fontStyle:"italic" }}>
+                                    Objetivo registrado
+                                  </div>
+                              }
+                              {(e.stLabel || e.secLabel) && (
+                                <div style={{ fontSize:"9.5px", color:DS.text.tertiary,
+                                  fontFamily:DS.font.body, marginTop:"1px" }}>
+                                  {[e.stLabel, e.secLabel].filter(Boolean).join(" · ")}
                                 </div>
                               )}
-                              <div style={{ textAlign:"right" }}>
-                                <div style={{ fontSize:"13px", fontWeight:"700",
-                                  color:selectedSt.color, fontFamily:"'Cinzel',serif",
-                                  lineHeight:1 }}>{secPct}%</div>
-                                <div style={{ fontSize:"9px", color:DS.text.muted,
-                                  fontFamily:"'Source Sans 3',sans-serif",
-                                  marginTop:"1px" }}>{sd}/{sec.items.length}</div>
-                              </div>
-                              <div style={{ width:"20px", height:"20px",
-                                display:"flex", alignItems:"center", justifyContent:"center",
-                                borderRadius:"5px", background:"rgba(255,255,255,0.03)",
-                                color:DS.text.muted, fontSize:"10px",
-                                flexShrink:0 }}>{collapsed ? "▼" : "▲"}</div>
                             </div>
+                            <div style={{ fontSize:"9.5px", color:DS.text.tertiary,
+                              fontFamily:DS.font.body, flexShrink:0, whiteSpace:"nowrap",
+                              marginLeft:"8px" }}>{e.date}</div>
                           </div>
-
-                          {/* RF-01: barra de progreso de sección */}
-                          <div className="rv-prog-track" style={{ height:"3px",
-                            margin:"0", borderRadius:"0",
-                            background:"rgba(255,255,255,0.04)" }}>
-                            <div className={`rv-prog-fill${secPct===100?" done":""}`}
-                              style={{ width:`${secPct}%`,
-                                background: secPct===100 ? undefined : selectedSt.color }} />
-                          </div>
-
-                          {/* RF-09: contenido colapsable */}
-                          {!collapsed && (
-                            <div className="rv-card-body" style={{ padding:"6px 10px 10px",
-                              display:"flex", flexDirection:"column", gap:"2px" }}>
-                              {filteredItems.map(({ item, idx, itemObj, status, dateVal }) => {
-                                // Use pre-computed dateVal from filteredItems (stable+legacy)
-                                const itemDate = dateVal || "";
-                                const expK = `${selectedSt.id}|${sec.name}|${idx}`;
-                                const isExp = expItem === expK;
-                                const cfg = STATUS_CFG[status];
-                                const isDone = status === "done";
-                                const isInProg = status === "inprogress";
-
-                                return (
-                                  // RF-05/RF-08: fila completa interactiva con estados hover/active
-                                  <div key={idx}>
-                                    <div
-                                      className={`rv-item-row check-row${isDone ? " done" : ""}${isExp ? " expanded" : ""}`}
-                                      style={{ borderColor: isExp ? `${selectedSt.color}22` : "transparent",
-                                        background: isExp ? `${selectedSt.color}06` : "transparent" }}>
-
-                                      {/* RF-06/RF-11: checkbox con checkPop animation */}
-                                      <div className={`rv-chk${poppingItems.has(
-                                          itemObj?.stableId && selectedSt.stableId && sec.stableId
-                                            ? pKeyS(selId, selectedSt.stableId, sec.stableId, itemObj.stableId)
-                                            : pKey(selId, selectedSt.id, sec.name, idx)
-                                        ) ? " popping" : ""}`}
-                                        onClick={() => toggleItem(selectedSt.id, sec.name, idx, itemObj, selectedSt, sec)}
-                                        title={cfg.label}
-                                        style={{
-                                          borderColor: isDone ? selectedSt.color : isInProg ? DS.state.inprogress : "rgba(255,255,255,0.18)",
-                                          background: isDone ? selectedSt.color : isInProg ? "rgba(230,126,34,0.15)" : "transparent",
-                                          cursor: isAdmin ? "pointer" : "default",
-                                          width:"18px", height:"18px", borderRadius:"5px",
-                                          fontSize:"10px",
-                                          boxShadow: isDone ? `0 0 6px ${selectedSt.color}55` : "none",
-                                          transition:"all 0.2s ease",
-                                        }}>
-                                        {isDone && "✓"}
-                                        {isInProg && <span style={{ color:DS.state.inprogress, fontSize:"8px" }}>◐</span>}
-                                      </div>
-
-                                      {/* RF-04: nombre del objetivo — elemento principal */}
-                                      <span onClick={() => toggleItem(selectedSt.id, sec.name, idx, itemObj, selectedSt, sec)}
-                                        style={{ fontSize:"12.5px",
-                                          color: isDone ? DS.text.muted : "#D8D0C8",
-                                          textDecoration: isDone ? "line-through" : "none",
-                                          lineHeight:"1.4", flex:1,
-                                          cursor: isAdmin ? "pointer" : "default",
-                                          fontFamily:"'Source Sans 3',sans-serif" }}>
-                                        {item}
-                                      </span>
-
-                                      {/* RF-02: fecha solo si existe, info secundaria compacta */}
-                                      {itemDate && (
-                                        <span style={{ fontSize:"9px",
-                                          color: isDone ? "#2A1808" : DS.state.inprogress,
-                                          fontFamily:"'Source Sans 3',sans-serif",
-                                          flexShrink:0, whiteSpace:"nowrap" }}>
-                                          {itemDate}
-                                        </span>
-                                      )}
-
-                                      {/* RF-06: botón expandir — posición y tamaño consistentes */}
-                                      <button className="expbtn"
-                                        style={{ background:"none", border:"none",
-                                          color: isExp ? selectedSt.color : "#2A1808",
-                                          fontSize:"9px", cursor:"pointer",
-                                          padding:"3px 5px", flexShrink:0,
-                                          borderRadius:"4px",
-                                          transition:"color 0.12s, background 0.12s" }}
-                                        title="Fecha de cumplimiento"
-                                        onClick={() => setExpItem(isExp ? null : expK)}>
-                                        {isExp ? "▲" : "▼"}
-                                      </button>
-                                    </div>
-
-                                    {isExp && (
-                                      // RF-09: panel de detalle — visible solo al expandir
-                                      <div className="fade-in rv-item-detail"
-                                        style={{ borderColor:`${selectedSt.color}18` }}>
-                                        <span style={{ fontSize:"10px", color:"#5A7A8A",
-                                          whiteSpace:"nowrap",
-                                          fontFamily:"'Source Sans 3',sans-serif" }}>📅 Fecha:</span>
-                                        <input type="date" className="di"
-                                          disabled={!isAdmin}
-                                          value={itemDate}
-                                          onChange={e => setItemDate(selectedSt.id, sec.name, idx, e.target.value, itemObj, selectedSt, sec)} />
-                                        {itemDate && isAdmin && (
-                                          <button onClick={() => setItemDate(selectedSt.id, sec.name, idx, "", itemObj, selectedSt, sec)}
-                                            style={{ background:"none", border:"none",
-                                              color:DS.text.muted, fontSize:"10px",
-                                              cursor:"pointer", padding:"0 3px" }}>✕</button>
-                                        )}
-                                        <span style={{ fontSize:"10px", marginLeft:"auto",
-                                          color: cfg.dot === "rgba(255,255,255,0.18)" ? DS.text.muted : cfg.dot,
-                                          fontFamily:"'Source Sans 3',sans-serif",
-                                          fontWeight:"600", whiteSpace:"nowrap" }}>
-                                          {cfg.icon} {cfg.label}
-                                        </span>
-                                      </div>
-                                    )}
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
+                          );
+                        })
+                      )}
+                    </div>
                   </div>
-                </div>
+
+                </div>{/* fin scrollable */}
               </div>
             );
           })()}
