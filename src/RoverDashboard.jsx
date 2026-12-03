@@ -1265,24 +1265,6 @@ input,textarea,select,button { font-family:inherit; }
   }
   /* ── Header: reducir padding ── */
   .rv-header { padding: 8px 12px !important; }
-  /* ── rv-body: main ocupa todo el ancho ── */
-  .rv-body { }
-  /* ── Content area: columna en móvil ── */
-  .rv-content-area { flex-direction: column !important; }
-  /* ── Stage nav: barra horizontal superior ── */
-  .rv-stage-nav {
-    flex-direction: row !important;
-    overflow-x: auto !important; overflow-y: hidden !important;
-    width: 100% !important; max-height: none !important;
-    border-right: none !important;
-    border-bottom: 1px solid rgba(197,162,83,0.1) !important;
-    padding: 6px 8px !important;
-    flex-shrink: 0 !important; gap: 5px !important;
-  }
-  .rv-stage-nav-item {
-    min-width: 80px !important; flex-direction: column !important;
-    align-items: flex-start !important; padding: 6px 8px !important;
-  }
   /* ── Stage content: scroll propio ── */
   .rv-stage-content { min-height: 0 !important; }
   /* ── Secciones: una columna ── */
@@ -1290,14 +1272,26 @@ input,textarea,select,button { font-family:inherit; }
   .rv-card-hdr { padding:10px 12px; }
   .rv-card-body { padding:8px 12px 10px; }
   .rv-card-inv  { padding:10px 12px; }
-  .rv-stage-nav { flex-direction:row!important; overflow-x:auto!important; overflow-y:hidden!important;
-    width:100%!important; max-height:none!important; border-right:none!important;
-    border-bottom:1px solid rgba(197,162,83,0.1)!important; padding:6px 10px!important;
-    flex-shrink:0!important; gap:5px!important; }
-  .rv-stage-nav-item { min-width:90px!important; flex-direction:row!important;
-    align-items:center!important; padding:6px 10px!important; gap:6px!important; }
-  .rv-content-area { flex-direction:column!important; overflow:auto!important; }
+  /* ── Tabla de Clan: ocultar columna de fecha en móvil ── */
   .rv-clan-table th:nth-child(4), .rv-clan-table td:nth-child(4) { display:none; }
+  /* ── Perfil: stack en móvil ── */
+  .rv-profile-header { flex-direction: column !important; gap: 10px !important; }
+  .rv-profile-actions { flex-wrap: wrap !important; gap: 6px !important; }
+  /* ── Ficha: padding reducido ── */
+  .rv-stage-card-hdr { padding: 10px 12px !important; }
+}
+/* ── Tablet (768px): reorganizar paneles ── */
+@media (max-width:768px) {
+  /* KPI cards: 2 columnas en tablet */
+  .rv-profile-kpi-card { min-width: 120px !important; }
+  /* Stat cards del dashboard de clan */
+  .rv-stat-card.primary { min-width: 110px !important; padding: 14px 16px !important; }
+  /* Preview toolbar: wrap */
+  .rv-preview-toolbar { flex-wrap: wrap !important; gap: 6px !important; }
+  /* Acciones de perfil: wrap */
+  .rv-profile-actions { flex-wrap: wrap !important; }
+  /* Nav del header: ajustar spacing */
+  .rv-header { padding: 8px 14px !important; gap: 6px !important; }
 }
 @media (min-width:1200px) {
   .rv-sec-grid { grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); }
@@ -1383,6 +1377,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .rv-header .rv-header-sub { font-size: 9px !important; }
   /* Nav buttons en header: solo icono */
   .rv-nav-label { display: none !important; }
+}
+/* ── Contenedor de nav buttons — sin overflow oculto ── */
+.rv-header-nav { display:flex; align-items:center; gap:5px; flex-wrap:nowrap; overflow:visible; }
+/* En pantallas muy estrechas (560px): solo iconos en nav */
+@media (max-width:560px) {
+  .rv-nav-label { display: none !important; }
+  .rv-header { gap: 5px !important; }
 }
 /* RF-09: keyboard shortcut hint */
 .rv-kbd { display:inline-block; padding:1px 5px; border-radius:4px;
@@ -3006,7 +3007,9 @@ export default function RoverDashboard() {
         background:"rgba(13,14,16,0.98)" }}>
         <div style={{ display:"flex", alignItems:"center", gap:"11px", minWidth:0, flex:1 }}>
           <button className="hamburger" onClick={() => setSidebarOpen(o => !o)}
-            aria-label="Abrir menú de Rovers"
+            aria-label={sidebarOpen ? "Cerrar menú de Rovers" : "Abrir menú de Rovers"}
+            aria-expanded={sidebarOpen}
+            aria-controls="rv-sidebar-nav"
             style={{ display:"none", background:"none", border:"1px solid rgba(255,255,255,0.1)",
               borderRadius:"6px", color:DS.brand.gold, width:"32px", height:"32px",
               cursor:"pointer", fontSize:"16px", flexShrink:0,
@@ -3048,56 +3051,63 @@ export default function RoverDashboard() {
             </div>
           )}
 
-          <button onClick={() => setView("attendance")}
-            aria-label="Cuadro de asistencia (Ctrl+4)"
-            aria-current={view==="attendance"?"page":undefined}
-            title="Asistencia (Ctrl+4)"
-            style={{ marginLeft:"6px", padding:"6px 12px",
-              background: view === "attendance" ? "rgba(91,143,168,0.22)" : "rgba(91,143,168,0.1)",
-              border:"1px solid rgba(91,143,168,0.35)", borderRadius:"7px",
-              color:DS.state.infoLight, fontSize:"12px", fontWeight:"600", cursor:"pointer",
-              fontFamily:"'Source Sans 3',sans-serif", flexShrink:0 }}>
-            📋
-          </button>
-          {isAdmin && (
-            <>
-              <button onClick={() => setView("clan")}
-                aria-label="Panel del Clan (Ctrl+2)"
-                aria-current={view==="clan"?"page":undefined}
-                title="Panel Clan (Ctrl+2)"
-                style={{ padding:"6px 12px",
-                  background: view === "clan" ? "rgba(197,162,83,0.18)" : "rgba(197,162,83,0.07)",
-                  border:"1px solid rgba(197,162,83,0.3)", borderRadius:"7px",
-                  color: view === "clan" ? DS.brand.gold : DS.brand.goldMuted, fontSize:"12px",
-                  fontWeight:"600", cursor:"pointer",
-                  fontFamily:"'Source Sans 3',sans-serif", flexShrink:0 }}>
-                ⚑ <span className="rv-nav-label">Clan</span>
-              </button>
-              <button onClick={() => setView("settings")}
-                aria-label="Configuración (Ctrl+5)"
-                aria-current={view==="settings"?"page":undefined}
-                title="Configuración (Ctrl+5)"
-                style={{ padding:"6px 10px",
-                  background: view === "settings" ? "rgba(91,143,168,0.2)" : "rgba(91,143,168,0.07)",
-                  border:"1px solid rgba(91,143,168,0.3)", borderRadius:"7px",
-                  color: DS.state.infoLight, fontSize:"12px", fontWeight:"600",
-                  cursor:"pointer", fontFamily:"'Source Sans 3',sans-serif", flexShrink:0 }}>
-                ⚙
-              </button>
-              <button onClick={() => setView("reports")}
-                aria-label="Reportes y exportación (Ctrl+3)"
-                aria-current={view==="reports"?"page":undefined}
-                title="Reportes (Ctrl+3)"
-                style={{ padding:"6px 12px",
-                  background: view === "reports" ? "rgba(139,26,26,0.25)" : "rgba(139,26,26,0.08)",
-                  border:"1px solid rgba(139,26,26,0.35)", borderRadius:"7px",
-                  color: view === "reports" ? DS.brand.redLight || "#E04040" : DS.brand.red,
-                  fontSize:"12px", fontWeight:"600", cursor:"pointer",
-                  fontFamily:"'Source Sans 3',sans-serif", flexShrink:0 }}>
-                📄 <span className="rv-nav-label">Reportes</span>
-              </button>
-            </>
-          )}
+          <nav className="rv-header-nav" role="navigation" aria-label="Navegación principal"
+            style={{ marginLeft:"6px", display:"flex", alignItems:"center", gap:"5px", flexShrink:0 }}>
+            <button onClick={() => setView("attendance")}
+              aria-label="Cuadro de asistencia (Ctrl+4)"
+              aria-current={view==="attendance"?"page":undefined}
+              title="Asistencia (Ctrl+4)"
+              style={{ padding:"6px 12px",
+                background: view === "attendance" ? "rgba(91,143,168,0.22)" : "rgba(91,143,168,0.1)",
+                border:"1px solid rgba(91,143,168,0.35)", borderRadius:"7px",
+                color:DS.state.infoLight, fontSize:"12px", fontWeight:"600", cursor:"pointer",
+                fontFamily:"'Source Sans 3',sans-serif", flexShrink:0,
+                boxShadow: view === "attendance" ? "inset 0 -2px 0 rgba(91,143,168,0.7)" : "none" }}>
+              📋 <span className="rv-nav-label">Asistencia</span>
+            </button>
+            {isAdmin && (
+              <>
+                <button onClick={() => setView("clan")}
+                  aria-label="Panel del Clan (Ctrl+2)"
+                  aria-current={view==="clan"?"page":undefined}
+                  title="Panel Clan (Ctrl+2)"
+                  style={{ padding:"6px 12px",
+                    background: view === "clan" ? "rgba(197,162,83,0.18)" : "rgba(197,162,83,0.07)",
+                    border:"1px solid rgba(197,162,83,0.3)", borderRadius:"7px",
+                    color: view === "clan" ? DS.brand.gold : DS.brand.goldMuted, fontSize:"12px",
+                    fontWeight:"600", cursor:"pointer",
+                    fontFamily:"'Source Sans 3',sans-serif", flexShrink:0,
+                    boxShadow: view === "clan" ? "inset 0 -2px 0 rgba(197,162,83,0.7)" : "none" }}>
+                  ⚑ <span className="rv-nav-label">Clan</span>
+                </button>
+                <button onClick={() => setView("settings")}
+                  aria-label="Configuración (Ctrl+5)"
+                  aria-current={view==="settings"?"page":undefined}
+                  title="Configuración (Ctrl+5)"
+                  style={{ padding:"6px 10px",
+                    background: view === "settings" ? "rgba(91,143,168,0.2)" : "rgba(91,143,168,0.07)",
+                    border:"1px solid rgba(91,143,168,0.3)", borderRadius:"7px",
+                    color: view === "settings" ? DS.state.infoLight : "rgba(91,143,168,0.7)", fontSize:"12px", fontWeight:"600",
+                    cursor:"pointer", fontFamily:"'Source Sans 3',sans-serif", flexShrink:0,
+                    boxShadow: view === "settings" ? "inset 0 -2px 0 rgba(91,143,168,0.7)" : "none" }}>
+                  ⚙ <span className="rv-nav-label">Config</span>
+                </button>
+                <button onClick={() => setView("reports")}
+                  aria-label="Reportes y exportación (Ctrl+3)"
+                  aria-current={view==="reports"?"page":undefined}
+                  title="Reportes (Ctrl+3)"
+                  style={{ padding:"6px 12px",
+                    background: view === "reports" ? "rgba(139,26,26,0.25)" : "rgba(139,26,26,0.08)",
+                    border:"1px solid rgba(139,26,26,0.35)", borderRadius:"7px",
+                    color: view === "reports" ? DS.brand.redLight || "#E04040" : DS.brand.red,
+                    fontSize:"12px", fontWeight:"600", cursor:"pointer",
+                    fontFamily:"'Source Sans 3',sans-serif", flexShrink:0,
+                    boxShadow: view === "reports" ? "inset 0 -2px 0 rgba(192,57,43,0.7)" : "none" }}>
+                  📄 <span className="rv-nav-label">Reportes</span>
+                </button>
+              </>
+            )}
+          </nav>
         </div>
 
         <div style={{ display:"flex", alignItems:"center", gap:"8px", flexShrink:0 }}>
@@ -3146,7 +3156,7 @@ export default function RoverDashboard() {
         )}
 
         {/* ── SIDEBAR ─────────────────────────────────────────────────────── */}
-        <aside className={`rv-sidebar${sidebarOpen ? " open-mobile" : ""}`}
+        <aside id="rv-sidebar-nav" className={`rv-sidebar${sidebarOpen ? " open-mobile" : ""}`}
           style={{ width:"218px", flexShrink:0, background:DS.bg.surface,
           borderRight:"1px solid rgba(197,162,83,0.08)", padding:"10px 8px",
           overflowY:"auto", display:"flex", flexDirection:"column", gap:"5px",
