@@ -1471,9 +1471,9 @@ function scoutStageStats(scout, stage, prog) {
   });
   return { t, d, pct: t ? Math.round(d / t * 100) : 0 };
 }
-function scoutTotalStats(scout, prog) {
+function scoutTotalStats(scout, prog, stages = STAGES) {
   let t = 0, d = 0;
-  STAGES.forEach(st => { const s = scoutStageStats(scout, st, prog); t += s.t; d += s.d; });
+  stages.forEach(st => { const s = scoutStageStats(scout, st, prog); t += s.t; d += s.d; });
   return { t, d, pct: t ? Math.round(d / t * 100) : 0 };
 }
 function scoutAttendanceStats(scout, attendance) {
@@ -1486,13 +1486,13 @@ function scoutAttendanceStats(scout, attendance) {
   const e = list.filter(r => r.status === "excusa").length;
   return { t, p, a, e, pct: t ? Math.round(p / t * 100) : 0, list: list.sort((x,y)=>x.date.localeCompare(y.date)) };
 }
-function scoutCurrentStage(scout, prog) {
-  for (let i = STAGES.length - 1; i >= 0; i--) {
-    const s = scoutStageStats(scout, STAGES[i], prog);
-    if (s.pct === 100 && i < STAGES.length - 1) return STAGES[i + 1];
-    if (s.d > 0) return STAGES[i];
+function scoutCurrentStage(scout, prog, stages = STAGES) {
+  for (let i = stages.length - 1; i >= 0; i--) {
+    const s = scoutStageStats(scout, stages[i], prog);
+    if (s.pct === 100 && i < stages.length - 1) return stages[i + 1];
+    if (s.d > 0) return stages[i];
   }
-  return STAGES[0];
+  return stages[0];
 }
 
 // ─── EXPORT: HTML/PDF — TODOS LOS ROVERS, DISEÑO DINÁMICO ─────────────────────
@@ -1525,15 +1525,15 @@ function institutionalHeader(title, subtitle, today) {
 }
 
 // ─── RF-08: Bloque de estadísticas para reportes generales ───────────────────
-function statsBlock(scouts, prog, attendance) {
+function statsBlock(scouts, prog, attendance, stages = STAGES) {
   const today = new Date().toLocaleDateString("es-GT",{day:"2-digit",month:"long",year:"numeric"});
-  const clanD   = scouts.reduce((a, sc) => a + scoutTotalStats(sc, prog).d, 0);
-  const clanT   = scouts.reduce((a, sc) => a + scoutTotalStats(sc, prog).t, 0);
+  const clanD   = scouts.reduce((a, sc) => a + scoutTotalStats(sc, prog, stages).d, 0);
+  const clanT   = scouts.reduce((a, sc) => a + scoutTotalStats(sc, prog, stages).t, 0);
   const clanPct = clanT ? Math.round(clanD / clanT * 100) : 0;
   const avgPct  = scouts.length
-    ? Math.round(scouts.reduce((a,sc) => a + scoutTotalStats(sc,prog).pct, 0) / scouts.length)
+    ? Math.round(scouts.reduce((a,sc) => a + scoutTotalStats(sc,prog,stages).pct, 0) / scouts.length)
     : 0;
-  const completed = scouts.filter(sc => scoutTotalStats(sc,prog).pct === 100).length;
+  const completed = scouts.filter(sc => scoutTotalStats(sc,prog,stages).pct === 100).length;
   const items = [
     { label:"Total Rovers", value: scouts.length, color:"#8B1A1A" },
     { label:"Promedio de avance", value: avgPct+"%", color:"#C0392B" },
@@ -1554,10 +1554,10 @@ function statsBlock(scouts, prog, attendance) {
 }
 
 // ─── RF-09: Ficha Individual del Rover ────────────────────────────────────────
-function buildRoverFicha(sc, prog, dates, attendance, qrBase) {
+function buildRoverFicha(sc, prog, dates, attendance, qrBase, stages = STAGES) {
   const today  = new Date().toLocaleDateString("es-GT",{day:"2-digit",month:"long",year:"numeric"});
-  const cs     = scoutCurrentStage(sc, prog);
-  const tot    = scoutTotalStats(sc, prog);
+  const cs     = scoutCurrentStage(sc, prog, stages);
+  const tot    = scoutTotalStats(sc, prog, stages);
   const att    = scoutAttendanceStats(sc, attendance);
   const qrLink = qrBase ? qrBase + encodeURIComponent(sc.name) : "";
 
@@ -1567,7 +1567,7 @@ function buildRoverFicha(sc, prog, dates, attendance, qrBase) {
   const lastActivity = allDates[0] || "Sin registro";
 
   // Barras de etapa
-  const stageBars = STAGES.map(st => {
+  const stageBars = stages.map(st => {
     const s = scoutStageStats(sc, st, prog);
     const items_done = [];
     const items_pend = [];
@@ -1763,16 +1763,16 @@ function exportAllHTML(scouts, prog, dates, attendance, filterIds, stagesList) {
   const today = new Date().toLocaleDateString("es-GT",{day:"2-digit",month:"long",year:"numeric"});
   const filtered = filterIds ? scouts.filter(s => filterIds.includes(s.id)) : scouts;
   const qrBase = window.location.origin + window.location.pathname + "?rover=";
+  const stages = (stagesList && stagesList.length > 0) ? stagesList : STAGES;
 
   const cards = filtered.map(sc => {
-    const tot = scoutTotalStats(sc, prog);
-    const cs  = scoutCurrentStage(sc, prog);
+    const tot = scoutTotalStats(sc, prog, stages);
+    const cs  = scoutCurrentStage(sc, prog, stages);
     const att = scoutAttendanceStats(sc, attendance);
     const allDates = getScoutDateEntries(sc.id, dates)
       .map(([,v]) => v).sort().reverse();
     const lastDate = allDates[0] || "—";
 
-    const stages = (stagesList && stagesList.length > 0) ? stagesList : STAGES;
     const stageBars = stages.map(st => {
       const s = scoutStageStats(sc, st, prog);
       return `
@@ -1835,7 +1835,7 @@ function exportAllHTML(scouts, prog, dates, attendance, filterIds, stagesList) {
 ${institutionalHeader("Reporte General del Clan", `${filtered.length} Rover${filtered.length===1?"":"s"} · ${today}`, today)}
 
 <div style="padding:16px 20px">
-  ${statsBlock(filtered, prog, attendance)}
+  ${statsBlock(filtered, prog, attendance, stages)}
 
   <button class="noprint" onclick="window.print()"
     style="display:block;margin:0 auto 18px;padding:9px 22px;background:#8B1A1A;color:#fff;
@@ -1867,9 +1867,9 @@ function exportAllCSV(scouts, prog, dates, stagesList) {
     ["Rover","Grupo/Clan","Etapa Actual","% Etapa Actual","% Total","Etapa","Sección","Área","Requisito","Completado","Fecha"],
   ];
   scouts.forEach(scout => {
-    const cs  = scoutCurrentStage(scout, prog);
+    const cs  = scoutCurrentStage(scout, prog, stages);
     const cs_s = scoutStageStats(scout, cs, prog);
-    const tot = scoutTotalStats(scout, prog);
+    const tot = scoutTotalStats(scout, prog, stages);
     stages.forEach(st => (st.sections||[]).forEach(sec => {
       // Fix F4: filter active:false; Fix F2: keep itemObj for stable key
       const secItems = (sec.items||[]).filter(it => it.active !== false);
@@ -4922,7 +4922,7 @@ export default function RoverDashboard() {
                             style={{ fontSize:"10px", padding:"4px 9px" }}
                             onClick={() => {
                               openPreview(
-                                buildRoverFicha(sc, prog, dates, attendance, qrBase),
+                                buildRoverFicha(sc, prog, dates, attendance, qrBase, activeStagesList),
                                 `Ficha — ${sc.name}`
                               );
                               addAudit(`Ficha HTML generada: ${sc.name}`, { type:"report", elementId: sc.id });
