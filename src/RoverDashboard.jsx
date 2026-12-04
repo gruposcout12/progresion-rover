@@ -1689,7 +1689,7 @@ ${institutionalHeader("Ficha Oficial de Progresión Rover", `Emitida el ${today}
 
   <!-- Resumen de barras -->
   <div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap">
-    ${STAGES.map(st => {
+    ${stages.map(st => {
       const s = scoutStageStats(sc, st, prog);
       return `<div style="flex:1;min-width:140px;background:#fff;border:1px solid #EAE0D2;
         border-radius:10px;padding:10px 12px;border-top:3px solid ${st.color}">
