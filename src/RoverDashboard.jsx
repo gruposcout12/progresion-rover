@@ -2667,6 +2667,7 @@ export default function RoverDashboard() {
     addAudit(`Rover agregado: ${sc.name}`, { type:"scout", elementId: sc.id });
   };
   const saveInlineName = (id) => {
+    if (!isAdmin) { setEditingScoutId(null); return; }
     if (!editingName.trim()) { setEditingScoutId(null); return; }
     const prev = dataRef.current.scouts.find(s => s.id === id);
     const newName  = editingName.trim();
@@ -2835,6 +2836,8 @@ export default function RoverDashboard() {
     let t = 0, d = 0;
     stage.sections.forEach(sec => {
       if (sec.area === area) sec.items.forEach((item, i) => {
+        // Excluir ítems inactivos (consistente con stageStats)
+        if (item !== null && typeof item === "object" && item.active === false) return;
         t++;
         const itemRef = typeof item === "string"
           ? { legacyIdx: i, legacySecName: sec.name }
